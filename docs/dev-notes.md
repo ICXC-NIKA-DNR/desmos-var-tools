@@ -144,3 +144,22 @@ driven through its DOM). All 20 checks passed:
 
 Remaining human check: subjective look-and-feel in a real (non-headless)
 browser session — everything mechanical is verified.
+
+## 2026-07-18 — Greek-base live check added per review (25/25)
+
+Review of the live verification flagged that the Greek path (`\theta` —
+a backslash-command base, structurally distinct from bare letters) was
+unit-tested but not live-verified. Added the live check, same treatment
+as the l/l_h case, via the actual bookmarklet payload on
+desmos.com/calculator with `\theta=1`, `\theta_{1}=2`,
+`h(x)=\sin(\theta x)+\theta_{1}`, `p=\theta_1+\theta`:
+
+- `\theta`→`\phi` renamed only bare `\theta` sites: `\phi=1`,
+  `h(x)=\sin(\phi x)+\theta_{1}`, `p=\theta_1+\phi`.
+- Desmos preserved the unbraced `\theta_1` spelling in `p`, so both
+  subscript spellings were genuinely exercised live and both survived
+  untouched.
+- `undo` restored every theta expression byte-for-byte.
+
+Full live suite now 25/25. Phase 1 sign-off criteria met; remaining
+look-and-feel judgment is the maintainer's, in a live session.
