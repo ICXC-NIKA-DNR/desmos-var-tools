@@ -1,8 +1,9 @@
 # desmos-var-tools
 
-MIT-licensed toolkit for editing variables in the Desmos Graphing Calculator.
-Desmos has no built-in rename or find-and-replace for variables; these tools
-add a safe, preview-first rename on top of `Calc.getState()` / `Calc.setState()`.
+MIT-licensed toolkit for editing variables in the Desmos Graphing Calculator
+(2D `desmos.com/calculator` and 3D `desmos.com/3d`). Desmos has no built-in
+rename or find-and-replace for variables; these tools add a safe,
+preview-first rename on top of `Calc.getState()` / `Calc.setState()`.
 
 Every rename is a **dry run first**: you always see the exact before/after
 LaTeX for each affected expression and confirm before anything is written
@@ -75,8 +76,8 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
    *Add page…* / *Add bookmark*), name it e.g. `desmos rename`, and paste
    the string as the URL. (Browsers block dragging/pasting `javascript:`
    links from a page, so paste-into-bookmark is the reliable install path.)
-4. Open a graph at `https://www.desmos.com/calculator` and click the
-   bookmark: prompt for old name → prompt for new name → preview dialog →
+4. Open a graph at `https://www.desmos.com/calculator` (or
+   `https://www.desmos.com/3d`) and click the bookmark: prompt for old name → prompt for new name → preview dialog →
    OK applies, Cancel aborts. Run it again and type `undo` to revert the
    last rename. On any other page it alerts "window.Calc not found" and
    exits cleanly.
@@ -88,7 +89,8 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
    `https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/main/userscript/desmos-var-tools.user.js`
    — the manager will offer to install it (the engine is pulled in via
    `@require` from this repo; no duplicate tokenizer).
-3. On any `desmos.com/calculator` page an **`a→b rename`** pill appears at
+3. On any `desmos.com/calculator` or `desmos.com/3d` page an
+   **`a→b rename`** pill appears at
    the bottom right. Click it to expand the panel: old name, new name,
    **Preview** (shows the diff list and warnings), **Apply** (enabled only
    while a fresh preview exists — editing an input re-disables it),
@@ -101,7 +103,8 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
 2. Open `chrome://extensions` (or `brave://extensions`), enable
    *Developer mode*, click *Load unpacked*, and select the
    `extension/dist` directory.
-3. Open `https://www.desmos.com/calculator` — the same `a→b rename`
+3. Open `https://www.desmos.com/calculator` or
+   `https://www.desmos.com/3d` — the same `a→b rename`
    pill/panel as the userscript appears, with the engine bundled into the
    extension (no network fetch, no `@require`). Requires Chromium ≥ 111.
 

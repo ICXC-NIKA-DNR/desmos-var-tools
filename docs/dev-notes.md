@@ -215,3 +215,37 @@ untouched, undo round-trips, no-op keeps Apply disabled with warning).
 Userscript/bookmarklet harness re-run: 25/25. Unit gate: 22/22, core
 untouched. Screenshots confirm the extension panel renders identically
 to the userscript's.
+
+## 2026-07-18 — /3d support (all three consumers)
+
+Design note signed off. Findings from probing live desmos.com/3d state:
+
+- `window.Calc` has the same API; `setState(getState())` round-trips.
+- Expression items are shape-identical to 2D (`{type,id,color,latex}` /
+  table `{type,id,columns}`); a surface is an ordinary expression whose
+  latex is `z=...`. Tables work on /3d. Nothing new to scope in.
+- 3D-specific state lives in `graph` only (`product: "graphing-3d"`,
+  `threeDMode`, `__v12ViewportLatexStash` = numeric viewport bounds) —
+  the engine never touches `graph`; bounds are out of scope, same
+  category as slider bounds in v1.
+- Parity proof: the frozen engine, unmodified, produced exactly correct
+  changes against captured real /3d state. **core/ unchanged, VERSION
+  stays 0.1.0.**
+
+Changes (consumer-level only): extension adds
+`https://www.desmos.com/3d*` to the existing content_scripts matches;
+userscript adds a second `@match` (metadata block — outside PANEL-SYNC,
+no panel change); bookmarklet's no-Calc message now names both URLs,
+rebuilt. **Versioning decision (maintainer):** extension manifest
+version is decoupled from core's VERSION — manifest.json is the
+extension's own source of truth, bumped manually per release (now
+0.2.0, matching the userscript's @version). build.js no longer stamps
+it; the engine byte-identity check is unchanged and independent.
+
+Verification per the signed-off plan — live on real /3d, not assumed
+from API parity: 19/19 (bookmarklet Latin/Greek/collision/no-op/undo on
+a graph with a `z=\sin(lx)+l_{h}y` surface, sliders, point tuple, and
+table; userscript panel preview-gate/apply/undo; extension injected via
+the new match with the full panel flow). Screenshot confirms the
+renamed surface re-renders and the panel clears the 3D-mode controls.
+2D regression re-run clean: 25/25 and 12/12. Unit gate 22/22.
