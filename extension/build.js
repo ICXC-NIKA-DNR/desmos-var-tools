@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+// Builds extension/dist/ — the loadable/pack-able MV3 extension.
+//
+// The engine is bundled at build time (no @require, no network, no
+// version-pinning gap): dist/rename-engine.js is a verbatim copy of
+// core/rename-engine.js, and the manifest version is stamped from the
+// engine's exported VERSION so the packaged engine and the extension
+// version can never drift apart.
+//
+// Refuses to package if:
+//  - the copied engine is not byte-identical to core/rename-engine.js, or
+//  - the PANEL-SYNC blocks in userscript/desmos-var-tools.user.js and
+//    extension/panel.js differ (the kept-in-sync requirement; see
+//    docs/dev-notes.md).
+//
+// Run: node extension/build.js   Install: load unpacked -> extension/dist
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const DIST = path.join(__dirname, 'dist');
+
+function panelSyncBlock(file) {
+  const src = fs.readFileSync(file, 'utf8');
+  const m = src.match(
+    /^[ \t]*\/\/ === PANEL-SYNC:BEGIN ===\n([\s\S]*?)^[ \t]*\/\/ === PANEL-SYNC:END ===\n/m);
+  if (!m) throw new Error('PANEL-SYNC tags not found in ' + file);
+  return m[1];
+}
+
+const usBlock = panelSyncBlock(
+  path.join(ROOT, 'userscript', 'desmos-var-tools.user.js'));
+const extBlock = panelSyncBlock(path.join(__dirname, 'panel.js'));
+if (usBlock !== extBlock) {
+  console.error('PANEL-SYNC blocks differ between userscript and extension.');
+  console.error('Both blocks must change together in the same commit; refusing to build.');
+  process.exit(1);
+}
+
+const enginePath = path.join(ROOT, 'core', 'rename-engine.js');
+const engine = fs.readFileSync(enginePath, 'utf8');
+const version = require(enginePath).VERSION;
+if (!/^\d+\.\d+\.\d+$/.test(version)) {
+  throw new Error('bad VERSION from core: ' + version);
+}
+
+fs.mkdirSync(DIST, { recursive: true });
+fs.writeFileSync(path.join(DIST, 'rename-engine.js'), engine);
+fs.copyFileSync(path.join(__dirname, 'panel.js'), path.join(DIST, 'panel.js'));
+
+const manifest = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
+manifest.version = version;
+fs.writeFileSync(path.join(DIST, 'manifest.json'),
+  JSON.stringify(manifest, null, 2) + '\n');
+
+// Post-copy verification: what will ship must equal core, byte for byte.
+const shipped = fs.readFileSync(path.join(DIST, 'rename-engine.js'), 'utf8');
+if (shipped !== engine) {
+  console.error('dist/rename-engine.js does not match core/; refusing.');
+  process.exit(1);
+}
+
+console.log('Built extension/dist (version ' + version +
+  ', engine byte-identical to core, PANEL-SYNC blocks identical)');

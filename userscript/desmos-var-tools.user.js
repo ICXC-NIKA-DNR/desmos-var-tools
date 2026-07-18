@@ -18,6 +18,11 @@
 (function () {
   'use strict';
 
+  // === PANEL-SYNC:BEGIN ===
+  // This block must stay behaviorally identical to the tagged block in
+  // extension/panel.js. Any commit touching one block must touch both in
+  // the same commit; extension/build.js refuses to package on mismatch.
+  // See docs/dev-notes.md.
   var PANEL_ID = 'dvt-panel';
 
   function ready() {
@@ -190,4 +195,5 @@
       clearInterval(timer);
     }
   }, 300);
+  // === PANEL-SYNC:END ===
 })();
