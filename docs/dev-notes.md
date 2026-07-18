@@ -76,3 +76,41 @@ stack. Same purity rules as the rest of core.
   what Desmos itself generates.
 - Consumers call `Calc.setState(next, { allowUndo: true })` so Desmos's
   native ctrl+Z history also works, in addition to `undoRename`.
+
+## 2026-07-18 — Phase 1 consumers built
+
+- **Test gate:** engine suite is 22/22 green under `node --test` (no deps,
+  no package.json needed — plain CommonJS + auto-discovery).
+- **Bookmarklet bundling:** `bookmarklet/build.js` concatenates the core
+  file verbatim with a prompt/confirm UI inside one IIFE, syntax-checks
+  the payload with `new Function`, then emits
+  `javascript:` + `encodeURIComponent(code)`. Minification is deliberately
+  conservative (strip whole-line comments, leading indentation, blank
+  lines; **keep newlines** for ASI safety) — correctness over bytes.
+  Result ~14 KB, far under browser bookmark URL limits. Core/UI use
+  line-start `//` comments only so the stripper stays trivially safe.
+- **Bookmarklet undo UX:** last rename's `previousState` is stashed on
+  `window.__desmosVarToolsUndo`; running the bookmarklet again and typing
+  `undo` at the first prompt reverts it. Keeps the v1 prompt-flow simple.
+- **Bookmarklet verified headlessly** in a `vm` sandbox with fake
+  Calc/prompt/confirm/alert: no-Calc alert path, happy path (with
+  `allowUndo: true`), cancel-at-confirm writes nothing, no-match no-op
+  with warning, collision warning repeated in the confirm dialog.
+- **Userscript bundling choice: `@require`** of the raw core file from
+  this repo's `main` branch, not an inline copy and not a build step.
+  Rationale: zero tokenizer duplication, repo structure stays exactly as
+  specced (no userscript build.js), and with `@grant none` the script
+  runs in the page context where the engine's UMD attaches
+  `window.DesmosVarTools`. Trade-offs accepted for v1: install requires
+  network, and `main` isn't version-pinned — switch the URL to a release
+  tag once tags exist.
+- **Userscript preview-gating:** Apply is enabled only while a fresh
+  preview exists; editing either input, applying, or undoing re-disables
+  it, and the previewed state snapshot is what gets applied, so
+  `applyRename`'s drift check can refuse stale previews. Warnings are
+  repeated in a confirm() before an Apply that has any.
+- **Panel placement:** fixed bottom-right (above the keypad button),
+  collapsed to a small pill by default, z-index 2147483000, DOM built via
+  `textContent` only (no innerHTML with graph-derived strings).
+- Isolation re-confirmed: all work under `~/Claude/desmos-var-tools`;
+  nothing under any other project path was read, referenced, or modified.
