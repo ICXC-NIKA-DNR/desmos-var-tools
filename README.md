@@ -19,7 +19,17 @@ back. One-level undo is built in, and `setState` is called with
   `javascript:` bookmarklet (prompt/confirm UI).
 - [`userscript/desmos-var-tools.user.js`](userscript/desmos-var-tools.user.js)
   — Tampermonkey/Violentmonkey script with a small persistent panel.
+- [`extension/`](extension/) — Manifest V3 Chromium extension (same panel,
+  engine bundled at build time, zero permissions beyond the
+  `desmos.com/calculator` content-script match). `extension/dist/` is the
+  committed, loadable build.
 - [`docs/dev-notes.md`](docs/dev-notes.md) — append-only design decision log.
+
+The userscript and extension deliberately duplicate the panel code
+("copy-now" decision). The duplicated region is fenced by
+`// === PANEL-SYNC:BEGIN/END ===` tags in both files: edits to one block
+must land with the matching edit to the other in the same commit, and
+`extension/build.js` refuses to build if the blocks differ.
 
 ## Engine API
 
@@ -84,11 +94,23 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
    while a fresh preview exists — editing an input re-disables it),
    **Undo** (reverts the last rename).
 
+## Install: Chromium extension
+
+1. Run `node extension/build.js` (or use the committed
+   [`extension/dist/`](extension/dist/)).
+2. Open `chrome://extensions` (or `brave://extensions`), enable
+   *Developer mode*, click *Load unpacked*, and select the
+   `extension/dist` directory.
+3. Open `https://www.desmos.com/calculator` — the same `a→b rename`
+   pill/panel as the userscript appears, with the engine bundled into the
+   extension (no network fetch, no `@require`). Requires Chromium ≥ 111.
+
 ## Development
 
 ```
 node --test            # run the engine test suite (no deps, no build)
 node bookmarklet/build.js   # rebuild the bookmarklet after core changes
+node extension/build.js     # rebuild extension/dist after core/panel changes
 ```
 
 ## Manual verification checklist (not unit-testable)
