@@ -93,14 +93,14 @@ node bookmarklet/build.js   # rebuild the bookmarklet after core changes
 
 ## Manual verification checklist (not unit-testable)
 
-- [ ] Bookmarklet renames correctly on a live graph with `l`/`l_h`-style
+- [x] Bookmarklet renames correctly on a live graph with `l`/`l_h`-style
       artwork (real-world case).
-- [ ] Userscript panel renders without clashing with Desmos UI
+- [x] Userscript panel renders without clashing with Desmos UI
       (z-index, positioning, keypad overlap).
-- [ ] Both tools no-op cleanly on a graph with zero matching variables
+- [x] Both tools no-op cleanly on a graph with zero matching variables
       (warning shown, state untouched).
-- [ ] No path applies changes without a prior preview/confirm step.
-- [ ] Repo is fully standalone (no files shared with any other project).
+- [x] No path applies changes without a prior preview/confirm step.
+- [x] Repo is fully standalone (no files shared with any other project).
 
 ## License
 

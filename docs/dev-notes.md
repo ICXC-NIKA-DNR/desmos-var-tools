@@ -114,3 +114,33 @@ stack. Same purity rules as the rest of core.
   `textContent` only (no innerHTML with graph-derived strings).
 - Isolation re-confirmed: all work under `~/Claude/desmos-var-tools`;
   nothing under any other project path was read, referenced, or modified.
+
+## 2026-07-18 — Live verification on real Desmos (20/20)
+
+Ran the manual-verification checklist against the live
+`desmos.com/calculator` page (headless Chromium via playwright-core; the
+actual built bookmarklet payload was evaluated with scripted
+prompt/confirm/alert, and the actual userscript body was injected and
+driven through its DOM). All 20 checks passed:
+
+- Bookmarklet on an `l`/`l_h` graph (`l=2`, `l_{h}=0.5`,
+  `f(x)=\sin(lx)+l_h`, `g(x)=\log(lx)`, `\theta_1=1`): renaming `l`→`r`
+  changed exactly the bare-`l` sites; `l_{h}` and `\log` untouched.
+- Typing `undo` on a second bookmarklet run restored the exact prior
+  latex in every expression.
+- No-op rename (`q`→`z`): state byte-identical afterward, not-found
+  warning alerted, no error.
+- Collision (`l`→`l_h`): warning repeated in the confirm dialog;
+  cancelling wrote nothing.
+- Preview/confirm always precedes any `setState` (no write occurred in
+  any cancelled or no-op path).
+- The `@require` URL on raw.githubusercontent serves bytes identical to
+  the local `core/rename-engine.js`.
+- Userscript panel: Apply disabled until Preview, re-disabled on input
+  edit; preview diff rendered; apply hit both `l_h` spellings; Undo
+  restored prior state. Screenshots confirm the collapsed pill and the
+  expanded panel sit bottom-right without overlapping Desmos's zoom
+  controls, keypad button, or expression list.
+
+Remaining human check: subjective look-and-feel in a real (non-headless)
+browser session — everything mechanical is verified.
