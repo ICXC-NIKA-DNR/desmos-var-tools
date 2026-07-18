@@ -3,9 +3,10 @@
 //
 // The engine is bundled at build time (no @require, no network, no
 // version-pinning gap): dist/rename-engine.js is a verbatim copy of
-// core/rename-engine.js, and the manifest version is stamped from the
-// engine's exported VERSION so the packaged engine and the extension
-// version can never drift apart.
+// core/rename-engine.js. manifest.json's version field is the
+// extension's own source of truth (bumped manually per release,
+// decoupled from core's VERSION — consumer releases can ship without
+// engine changes).
 //
 // Refuses to package if:
 //  - the copied engine is not byte-identical to core/rename-engine.js, or
@@ -41,10 +42,6 @@ if (usBlock !== extBlock) {
 
 const enginePath = path.join(ROOT, 'core', 'rename-engine.js');
 const engine = fs.readFileSync(enginePath, 'utf8');
-const version = require(enginePath).VERSION;
-if (!/^\d+\.\d+\.\d+$/.test(version)) {
-  throw new Error('bad VERSION from core: ' + version);
-}
 
 fs.mkdirSync(DIST, { recursive: true });
 fs.writeFileSync(path.join(DIST, 'rename-engine.js'), engine);
@@ -52,7 +49,9 @@ fs.copyFileSync(path.join(__dirname, 'panel.js'), path.join(DIST, 'panel.js'));
 
 const manifest = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
-manifest.version = version;
+if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) {
+  throw new Error('bad version in extension/manifest.json: ' + manifest.version);
+}
 fs.writeFileSync(path.join(DIST, 'manifest.json'),
   JSON.stringify(manifest, null, 2) + '\n');
 
@@ -63,5 +62,5 @@ if (shipped !== engine) {
   process.exit(1);
 }
 
-console.log('Built extension/dist (version ' + version +
+console.log('Built extension/dist (version ' + manifest.version +
   ', engine byte-identical to core, PANEL-SYNC blocks identical)');

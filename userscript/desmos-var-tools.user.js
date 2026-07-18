@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         desmos-var-tools
 // @namespace    https://github.com/ICXC-NIKA-DNR/desmos-var-tools
-// @version      0.1.0
+// @version      0.2.0
 // @description  Rename variables in the Desmos graphing calculator, with dry-run preview and one-level undo.
 // @author       James Hernandez
 // @match        https://www.desmos.com/calculator*
+// @match        https://www.desmos.com/3d*
 // @require      https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/main/core/rename-engine.js
 // @grant        none
 // @license      MIT

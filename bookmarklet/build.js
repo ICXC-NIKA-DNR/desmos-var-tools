@@ -23,7 +23,7 @@ const ui = `
 (function () {
   var Calc = window.Calc;
   if (!Calc || typeof Calc.getState !== 'function' || typeof Calc.setState !== 'function') {
-    alert('desmos-var-tools: window.Calc not found. Open a graph at https://www.desmos.com/calculator and run the bookmarklet there.');
+    alert('desmos-var-tools: window.Calc not found. Open a graph at https://www.desmos.com/calculator or https://www.desmos.com/3d and run the bookmarklet there.');
     return;
   }
   var T = window.DesmosVarTools;
