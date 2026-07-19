@@ -336,3 +336,50 @@ opacity, bold white).
 Verified live in BOTH panels: all five tabs clicked, computed-style
 contrast ≥4.5:1 on each active label, active-vs-disabled distinctness
 asserted, screenshots recorded. 12/12. Consumers bumped to 0.3.1.
+
+## 2026-07-19 — Phase 4 (items 1, 2, 4, 5, 6, 7 + item 8 re-verify)
+
+Design notes signed off with resolutions: item 8 confirmed already
+shipped (0.3.1); Tarjan/one-chain-per-SCC approved; cascade undo
+semantics confirmed (reverts only the primary rename); suffix 'old'
+with numeric escalation approved; item 3 revised to disable/comment
+(re-submitted separately after probing — see below); graph node target
+set at 300-800, which per the maintainer's question was answered by
+designing in grid-bucketed repulsion NOW rather than tiered iteration
+scaling (at N=800 tiering meant ~47 under-converged iterations or a
+~1s freeze; the grid makes 300-800 comfortable at <100ms, static
+fallback guard moved to N>3000).
+
+Shipped (engine untouched, consumers 0.4.0):
+- analyze.js: findCycles (iterative Tarjan, one representative chain
+  per non-trivial SCC incl. self-loops), buildDependencyGraph (hollow
+  undefined nodes, cycle-flagged edges, builtins excluded),
+  layoutDependencyGraph (seeded deterministic Fruchterman-Reingold,
+  grid repulsion), exportVariableMap (markdown/text).
+- macros.js: planCascade/applyCascade — two engine renames (vacate to
+  suffixed target, then primary); escalation b_{old}→b_{old2}→…,
+  100-attempt cap; previousState is the POST-cascade snapshot so
+  one-level undo reverts only the primary rename.
+- **Latent bug found & fixed:** collision checks passed NORMALIZED
+  names (b_old) to findOccurrences; multi-char subscripts without
+  braces don't parse, so the check silently passed. Canonical forms
+  are now the internal currency at all call sites (cascade + extract);
+  regression test added.
+- Panel (PANEL-SYNC, one commit, blocks byte-identical): Graph tab
+  with pan/zoom/jump/copy and red-dashed cycle edges; cascade UI
+  revealed on collision; Analyze gains cycles + export + copy glyphs;
+  Alt+Shift+V visibility toggle.
+
+Verification: unit 64/64 (engine 22 + analyze 23 + macros 19 across
+suites); live BOTH panels 48/48 including the item 8 re-verify (all 6
+active tabs >=4.5:1 computed contrast); regression 36/36 (phase 3
+harness's tab-count expectation updated to 6), 25/25, 12/12, 19/19.
+Screenshots show the cycle highlighting agreeing with Desmos's own
+error triangles on the cyclic expressions.
+
+Item 3 (regression decoupling) NOT implemented in this pass: probing
+the revised disable/comment decision surfaced new mechanics
+(hidden:true does not stop a regression defining parameters; there is
+no native disabled state; custom state fields are stripped), so the
+affected note section was re-submitted for review per the gate before
+any item 3 code.

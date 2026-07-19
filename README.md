@@ -16,12 +16,15 @@ back. One-level undo is built in, and `setState` is called with
   engine. Pure JS: no DOM, no `window`, no browser/extension APIs, no
   build step, no dependencies. Tested with `node:test`.
 - [`core/analyze.js`](core/analyze.js) — read-only analysis: dependency
-  map, unused-variable and multiple-definition scans, find-usages. Scans
-  a wider field set than rename (table cells, slider bounds, domains) so
-  usage answers are accurate; unused findings are advisory.
-- [`core/macros.js`](core/macros.js) — folder-suffix namespacing and
-  extract-to-constant, both executed through the unmodified engine with
-  one-level undo.
+  map, unused-variable / multiple-definition / circular-definition scans
+  (cycles reported as exact chains), find-usages, dependency-graph
+  build + deterministic force layout, variable map export. Scans a wider
+  field set than rename (table cells, slider bounds, domains) so usage
+  answers are accurate; unused findings are advisory.
+- [`core/macros.js`](core/macros.js) — folder-suffix namespacing,
+  extract-to-constant, and collision cascade (vacate the existing name
+  to a suffixed one, then rename; undo reverts only the primary rename),
+  all executed through the unmodified engine with one-level undo.
 - [`bookmarklet/`](bookmarklet/) — build script + generated one-click
   `javascript:` bookmarklet (prompt/confirm UI).
 - [`userscript/desmos-var-tools.user.js`](userscript/desmos-var-tools.user.js)
@@ -102,8 +105,13 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
    duplicate-definition scan), **Folder** (suffix-namespace every
    variable defined in a folder, refs outside the folder included),
    **Extract** (turn a numeric literal into a named constant; exponents
-   skipped unless toggled). Every write path is preview-gated, repeats
+   skipped unless toggled), and **Graph** (force-directed dependency
+   graph: drag to pan, wheel to zoom, cycles in red, click a node to
+   jump, a label to copy). A rename that collides offers a **Cascade**
+   (move the existing variable to e.g. `b_{old}` first — Undo reverts
+   only the primary rename). Every write path is preview-gated, repeats
    warnings in a confirm, and shares one one-level **Undo**.
+   **Alt+Shift+V** toggles the panel.
 
 ## Install: Chromium extension
 
