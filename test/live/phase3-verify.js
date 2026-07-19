@@ -104,7 +104,8 @@ async function drivePanel(label, page) {
   await page.click('#dvt-fo-preview');
   const foText = await page.$eval('#dvt-fo-out', n => n.textContent);
   check(label, 'folder preview lists mapping',
-    /a → a_\{S\}/.test(foText) && /l_h → l_\{hS\}/.test(foText), foText.slice(0, 80));
+    // oldName is canonical (l_{h}) since the multi-char-subscript fix (0.4.2)
+    /a → a_\{S\}/.test(foText) && /l_\{h\} → l_\{hS\}/.test(foText), foText.slice(0, 80));
   await page.click('#dvt-fo-apply');
   check(label, 'folder apply renames defs + outside refs',
     await latexOf('m1') === 'a_{S}=1' && await latexOf('o1') === 'y=a_{S}+l_{hS}x',

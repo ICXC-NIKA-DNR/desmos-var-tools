@@ -66,25 +66,39 @@
       return { renames: renames, warnings: warnings };
     }
 
-    // Variables defined by the folder's member expressions.
+    // Variables defined by the folder's member expressions. Each entry
+    // carries BOTH forms: canonical (a_{S}, l_{max}) is the currency for
+    // suffixName/renamePreview — normalized multi-char subscripts (l_max)
+    // are not parseable input — while normalized is kept for dedup and
+    // the ordering map below.
     var defined = [];
+    var definedNames = {};
+    function addDef(name, canonical) {
+      if (definedNames[name] === true) return;
+      definedNames[name] = true;
+      defined.push({ name: name, canonical: canonical });
+    }
     list.forEach(function (item) {
       if (!item || item.folderId !== folderId) return;
       if (typeof item.latex === 'string') {
         var def = analyze.definitionOf(item.latex);
-        if (def && defined.indexOf(def.name) === -1) defined.push(def.name);
+        if (def) {
+          var t = engine.tokenize(item.latex)[0];
+          addDef(def.name,
+            t.sub === null ? t.base : t.base + '_{' + t.sub + '}');
+        }
       }
       if (Array.isArray(item.columns)) {
         item.columns.forEach(function (col) {
           if (!col || typeof col.latex !== 'string') return;
           var pid = engine.parseIdentifier(col.latex);
           if (pid.ok && col.latex.trim() === col.latex &&
-              defined.indexOf(pid.name) === -1 &&
+              definedNames[pid.name] !== true &&
               analyze.BUILTINS.indexOf(pid.name) === -1) {
             // header must be exactly one identifier to be a definition
             var occ = engine.tokenize(col.latex);
             if (occ.length === 1 && occ[0].start === 0 &&
-                occ[0].end === col.latex.length) defined.push(pid.name);
+                occ[0].end === col.latex.length) addDef(pid.name, pid.canonical);
           }
         });
       }
@@ -95,22 +109,24 @@
       return { renames: renames, warnings: warnings };
     }
 
-    defined.forEach(function (name) {
-      var nn = suffixName(name, suffix);
+    defined.forEach(function (d) {
+      var nn = suffixName(d.canonical, suffix);
       if (nn === null) {
-        warnings.push('Could not build a suffixed name for "' + name + '".');
+        warnings.push('Could not build a suffixed name for "' + d.name + '".');
         return;
       }
-      renames.push({ oldName: name, newName: nn });
+      renames.push({ oldName: d.canonical, newName: nn });
     });
 
     // Ordering: if my newName equals another rename's oldName, that one
     // must run first (vacate the target). Pure suffixing chains but never
     // cycles; abort with a warning if that assumption ever breaks.
+    // oldName/newName are canonical; the map is keyed by NORMALIZED name
+    // so both subscript spellings resolve to the same entry.
     var byOld = {};
-    renames.forEach(function (r) { byOld[r.oldName] = r; });
-    // newName is in canonical form (a_{S}); byOld keys are normalized
-    // (a_S) — normalize before dependency lookups.
+    renames.forEach(function (r) {
+      byOld[engine.parseIdentifier(r.oldName).name] = r;
+    });
     function target(r) {
       var id = engine.parseIdentifier(r.newName);
       return id.ok ? byOld[id.name] : undefined;

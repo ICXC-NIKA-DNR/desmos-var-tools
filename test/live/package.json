@@ -1,6 +1,6 @@
 {
   "name": "desmos-var-tools-live-tests",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Live end-to-end verification harnesses for desmos-var-tools (browser + network). Kept separate from the zero-dependency core so the repo root stays dependency-free.",
   "license": "MIT",

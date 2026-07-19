@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         desmos-var-tools
 // @namespace    https://github.com/ICXC-NIKA-DNR/desmos-var-tools
-// @version      0.4.1
+// @version      0.4.2
 // @description  Rename variables in the Desmos graphing calculator, with dry-run preview and one-level undo.
 // @author       James Hernandez
 // @match        https://www.desmos.com/calculator*
@@ -24,10 +24,10 @@
   'use strict';
 
   // === PANEL-SYNC:BEGIN ===
-  // This block must stay behaviorally identical to the tagged block in
-  // extension/panel.js. Any commit touching one block must touch both in
-  // the same commit; extension/build.js refuses to package on mismatch.
-  // See docs/dev-notes.md.
+  // This block must stay behaviorally identical to the matching tagged
+  // block in the other consumer (userscript panel <-> extension panel).
+  // Any commit touching one block must touch both in the same commit;
+  // extension/build.js refuses to package on mismatch. See docs/dev-notes.md.
   var PANEL_ID = 'dvt-panel';
 
   function ready() {
@@ -155,7 +155,17 @@
 
     function canonicalOf(name) {
       var id = T.parseIdentifier(name);
-      return id.ok ? id.canonical : name;
+      if (id.ok) return id.canonical;
+      // Analysis results carry NORMALIZED names (l_max), which are not
+      // parseable input for multi-char subscripts — rebuild the braced
+      // canonical form so the copied text pastes back into Rename/Find.
+      var us = name.indexOf('_');
+      if (us > 0 && name[us + 1] !== '{') {
+        var rebuilt = T.parseIdentifier(
+          name.slice(0, us) + '_{' + name.slice(us + 1) + '}');
+        if (rebuilt.ok) return rebuilt.canonical;
+      }
+      return name;
     }
 
     // Clipboard with legacy fallback; transient feedback in feedbackNode.
@@ -378,6 +388,13 @@
       v.appendChild(nameIn); v.appendChild(row); v.appendChild(out);
       findBtn.addEventListener('click', function () {
         clearNode(out);
+        // findOccurrences returns [] for unparseable names — surface the
+        // parse error instead of a misleading "No usages found".
+        var pid = T.parseIdentifier(nameIn.value);
+        if (!pid.ok) {
+          out.appendChild(el('div', { 'class': 'dvt-warn' }, '⚠ ' + pid.error));
+          return;
+        }
         var occ = A.findOccurrences(freshState(), nameIn.value);
         if (occ.length === 0) {
           out.appendChild(el('div', null, 'No usages found.'));
@@ -402,7 +419,9 @@
       var ta = el('textarea', { id: 'dvt-an-ta', 'class': 'dvt-export-ta',
         readonly: '', hidden: '' });
       var copyMapBtn = el('button', { id: 'dvt-an-copy', hidden: '' }, 'Copy map');
+      var undoBtn = makeUndoButton('dvt-an-undo');
       var row = el('div'); row.appendChild(scanBtn); row.appendChild(exportBtn);
+      row.appendChild(undoBtn);
       v.appendChild(row); v.appendChild(ta); v.appendChild(copyMapBtn); v.appendChild(out);
       scanBtn.addEventListener('click', function () {
         clearNode(out);
@@ -791,4 +810,4 @@
     }
   }, 300);
   // === PANEL-SYNC:END ===
-})();
+$})();

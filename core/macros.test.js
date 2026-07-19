@@ -41,11 +41,31 @@ function folderState() {
 test('folder plan: suffix rule for bare, subscripted, greek', () => {
   const { renames, warnings } = planFolderNamespace(folderState(), 'e0', 'S');
   assert.equal(warnings.length, 0);
+  // oldName is CANONICAL (renamePreview input); braced subscripts kept.
   assert.deepEqual(renames.sort((x, y) => x.oldName.localeCompare(y.oldName)), [
-    { oldName: '\\theta_1', newName: '\\theta_{1S}' },
+    { oldName: '\\theta_{1}', newName: '\\theta_{1S}' },
     { oldName: 'a', newName: 'a_{S}' },
-    { oldName: 'l_h', newName: 'l_{hS}' }
+    { oldName: 'l_{h}', newName: 'l_{hS}' }
   ]);
+});
+
+test('folder plan+apply: multi-char subscript defs are handled (regression)', () => {
+  // l_{max} normalizes to l_max, which is NOT parseable identifier input —
+  // the plan must carry canonical forms or this variable is silently
+  // skipped with a "Could not build a suffixed name" warning.
+  const state = mkState([
+    { type: 'folder', title: 'art' },                          // e0
+    { type: 'expression', folderId: 'e0', latex: 'l_{max}=2' }, // e1
+    'y=l_{max}+1'                                              // e2 outside ref
+  ]);
+  const { renames, warnings } = planFolderNamespace(state, 'e0', 'S');
+  assert.equal(warnings.length, 0);
+  assert.deepEqual(renames, [{ oldName: 'l_{max}', newName: 'l_{maxS}' }]);
+  const res = applyFolderNamespace(state, renames);
+  const latex = (id) => res.newState.expressions.list.find(e => e.id === id).latex;
+  assert.equal(latex('e1'), 'l_{maxS}=2');
+  assert.equal(latex('e2'), 'y=l_{maxS}+1');
+  assert.equal(res.applied.length, 1);
 });
 
 test('folder plan: missing folder / bad suffix / empty folder warn', () => {
@@ -66,7 +86,7 @@ test('folder plan: chain ordering — a_{S} vacates before a moves in', () => {
   ]);
   const { renames } = planFolderNamespace(state, 'e0', 'S');
   assert.deepEqual(renames, [
-    { oldName: 'a_S', newName: 'a_{SS}' }, // must run first
+    { oldName: 'a_{S}', newName: 'a_{SS}' }, // must run first
     { oldName: 'a', newName: 'a_{S}' }
   ]);
 });
