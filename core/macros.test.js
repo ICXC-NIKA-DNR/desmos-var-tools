@@ -167,3 +167,75 @@ test('extract apply: refuses empty plans and stale states', () => {
   drifted.expressions.list[0].latex = 'a=3';
   assert.throws(() => applyExtract(drifted, plan), /re-run renamePreview/);
 });
+
+// --- Phase 4 item 2: collision cascade ---
+
+const { planCascade, applyCascade } = require('./macros.js');
+
+test('cascade plan: two steps, default suffix', () => {
+  const state = mkState(['a=1', 'b=2', 'y=a+b']);
+  const plan = planCascade(state, 'a', 'b');
+  assert.equal(plan.ok, true);
+  assert.equal(plan.cascadeTarget, 'b_{old}');
+  assert.deepEqual(plan.steps, [
+    { oldName: 'b', newName: 'b_{old}' },
+    { oldName: 'a', newName: 'b' }
+  ]);
+  assert.equal(plan.previews[0].changes.length, 2); // b=2 and y ref
+  assert.equal(plan.previews[1].changes.length, 2); // a=1 and y ref
+  // post-cascade primary preview must NOT warn about collision
+  assert.deepEqual(plan.warnings, []);
+});
+
+test('cascade plan: escalates when b_{old} is already taken', () => {
+  const state = mkState(['a=1', 'b=2', 'b_{old}=3']);
+  const plan = planCascade(state, 'a', 'b');
+  assert.equal(plan.cascadeTarget, 'b_{old2}');
+});
+
+test('cascade plan: custom suffix and subscripted collision target', () => {
+  const state = mkState(['a=1', 'l_{h}=2']);
+  const plan = planCascade(state, 'a', 'l_h', { suffix: 'bak' });
+  assert.equal(plan.cascadeTarget, 'l_{hbak}');
+});
+
+test('cascade plan: warns when no collision or bad suffix', () => {
+  const state = mkState(['a=1']);
+  assert.match(planCascade(state, 'a', 'b').warnings[0], /not in use/);
+  assert.match(planCascade(mkState(['a=1', 'b=2']), 'a', 'b', { suffix: '!' })
+    .warnings[0], /letters\/digits/);
+});
+
+test('cascade apply: end state correct; undo reverts ONLY the primary', () => {
+  const state = mkState(['a=1', 'b=2', 'y=a+b']);
+  const before = snap(state);
+  const plan = planCascade(state, 'a', 'b');
+  const { newState, previousState } = applyCascade(state, plan);
+  assert.deepEqual(state, before); // input untouched
+  const latex = (s, id) => s.expressions.list.find(e => e.id === id).latex;
+  assert.equal(latex(newState, 'e0'), 'b=1');           // a -> b
+  assert.equal(latex(newState, 'e1'), 'b_{old}=2');     // b -> b_old
+  assert.equal(latex(newState, 'e2'), 'y=b+b_{old}');   // refs follow both
+  const undone = undoRename(previousState);
+  assert.equal(latex(undone, 'e0'), 'a=1');             // primary reverted
+  assert.equal(latex(undone, 'e1'), 'b_{old}=2');       // cascade STAYS
+  assert.equal(latex(undone, 'e2'), 'y=a+b_{old}');
+});
+
+test('cascade apply: refuses stale state (drift)', () => {
+  const state = mkState(['a=1', 'b=2']);
+  const plan = planCascade(state, 'a', 'b');
+  const drifted = snap(state);
+  drifted.expressions.list[1].latex = 'c=2'; // b vanished since preview
+  assert.throws(() => applyCascade(drifted, plan), /re-run the cascade/);
+});
+
+test('regression: collision checks work for multi-char-subscript names', () => {
+  // 'c_{gg}' normalizes to 'c_gg', which is NOT parseable input syntax —
+  // collision checks must use the canonical form internally.
+  const state = mkState(['c_{gg}=7', 'a=2']);
+  assert.match(planExtract(state, '2', 'c_{gg}').warnings[0], /already in use/);
+  const casc = planCascade(state, 'a', 'c_{gg}');
+  assert.equal(casc.ok, true);
+  assert.equal(casc.cascadeTarget, 'c_{ggold}');
+});

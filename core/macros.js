@@ -219,7 +219,8 @@
       warnings.push('New name: ' + id.error);
       return { definition: null, changes: changes, warnings: warnings };
     }
-    var occ = analyze.findOccurrences(state, id.name);
+    // Canonical form — normalized multi-char-subscript names don't parse.
+    var occ = analyze.findOccurrences(state, id.canonical);
     if (occ.length > 0) {
       warnings.push('"' + id.name + '" is already in use (' +
         occ.map(function (o) { return o.expressionId; }).join(', ') + ').');
@@ -291,10 +292,96 @@
     return { newState: newState, previousState: applied.previousState };
   }
 
+  // ---------------- Phase 4 item 2: safe-clean collision cascade ----------------
+
+  // User wants oldName -> newName but newName is taken. Plan two engine
+  // renames: (1) cascade newName out of the way to a suffixed target,
+  // (2) the primary rename. Cascade target escalates deterministically
+  // (b_{old}, b_{old2}, ...) until free across the whole state.
+  function planCascade(state, oldName, newName, opts) {
+    var warnings = [];
+    var fail = function () {
+      return { ok: false, steps: [], previews: [], cascadeTarget: null, warnings: warnings };
+    };
+    var oldId = engine.parseIdentifier(oldName);
+    var newId = engine.parseIdentifier(newName);
+    if (!oldId.ok) warnings.push('Old name: ' + oldId.error);
+    if (!newId.ok) warnings.push('New name: ' + newId.error);
+    var suffix = 'old';
+    if (opts && opts.suffix !== undefined && opts.suffix !== '') {
+      if (typeof opts.suffix === 'string' && /^[A-Za-z0-9]+$/.test(opts.suffix)) {
+        suffix = opts.suffix;
+      } else {
+        warnings.push('Cascade suffix must be letters/digits only.');
+      }
+    }
+    if (warnings.length) return fail();
+    // NOTE: always pass CANONICAL forms to findOccurrences — normalized
+    // names with multi-char subscripts (b_old) are not parseable input.
+    if (analyze.findOccurrences(state, newId.canonical).length === 0) {
+      warnings.push('"' + newId.name + '" is not in use — no cascade needed; ' +
+        'use a plain rename.');
+      return fail();
+    }
+    var target = null;
+    for (var n = 0; n < 100; n++) {
+      var cand = suffixName(newId.canonical, n === 0 ? suffix : suffix + (n + 1));
+      if (cand === null) break;
+      var candId = engine.parseIdentifier(cand);
+      if (!candId.ok) break;
+      if (candId.name === oldId.name || candId.name === newId.name) continue;
+      if (analyze.findOccurrences(state, candId.canonical).length === 0) {
+        target = cand;
+        break;
+      }
+    }
+    if (target === null) {
+      warnings.push('Could not find a free cascade target for "' +
+        newId.name + '" (tried "' + suffix + '" with escalation).');
+      return fail();
+    }
+    var steps = [
+      { oldName: newId.canonical, newName: target },     // cascade
+      { oldName: oldId.canonical, newName: newId.canonical } // primary
+    ];
+    var p1 = engine.renamePreview(state, steps[0].oldName, steps[0].newName);
+    var mid = p1.changes.length ? engine.applyRename(state, p1.changes).newState : state;
+    var p2 = engine.renamePreview(mid, steps[1].oldName, steps[1].newName);
+    warnings = warnings.concat(p1.warnings).concat(p2.warnings);
+    return { ok: true, steps: steps, previews: [p1, p2],
+      cascadeTarget: target, warnings: warnings };
+  }
+
+  // Recomputes both steps against the passed (fresh) state, so the
+  // engine's drift check stays real. previousState is intentionally the
+  // POST-cascade snapshot: one-level undo reverts ONLY the primary
+  // rename (maintainer decision, Phase 4 note 2) — the cascade rename
+  // stays and must be reverted manually if unwanted.
+  function applyCascade(state, plan) {
+    if (!plan || plan.ok !== true || !Array.isArray(plan.steps) || plan.steps.length !== 2) {
+      throw new Error('applyCascade: invalid plan — run planCascade first.');
+    }
+    var p1 = engine.renamePreview(state, plan.steps[0].oldName, plan.steps[0].newName);
+    if (p1.changes.length === 0) {
+      throw new Error('applyCascade: cascade step found nothing to rename — ' +
+        'graph changed since preview; re-run the cascade preview.');
+    }
+    var a1 = engine.applyRename(state, p1.changes);
+    var p2 = engine.renamePreview(a1.newState, plan.steps[1].oldName, plan.steps[1].newName);
+    if (p2.changes.length === 0) {
+      throw new Error('applyCascade: primary step found nothing to rename — ' +
+        'graph changed since preview; re-run the cascade preview.');
+    }
+    var a2 = engine.applyRename(a1.newState, p2.changes);
+    return { newState: a2.newState, previousState: a2.previousState };
+  }
+
   return {
     planFolderNamespace: planFolderNamespace,
     applyFolderNamespace: applyFolderNamespace,
     planExtract: planExtract,
-    applyExtract: applyExtract
+    applyExtract: applyExtract,
+    planCascade: planCascade,
+    applyCascade: applyCascade
   };
 });
