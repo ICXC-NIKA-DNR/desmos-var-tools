@@ -407,3 +407,42 @@ Verification: unit 70/70; decouple live suite 12/12 through both
 panels on a really-solved regression; full sweep 48/48 + 36/36 +
 25/25 + 12/12 + 19/19. Consumers 0.4.1; engine still frozen at 0.1.0.
 Phase 4 batch complete (items 1-8).
+
+## 2026-07-19 — Live harnesses committed to test/live/
+
+The seven end-to-end verification scripts now live in `test/live/`
+(were session-scratch only). Portable: repo root from __dirname,
+Chromium via DVT_CHROMIUM env (dev fallback kept), artifacts
+gitignored, scoped package.json so the repo root stays
+dependency-free, `-verify.js` naming keeps them out of root
+`node --test`. See test/live/README.md for the harness technique.
+
+## 2026-07-19 — Known gap: no Undo button in the Analyze view
+
+The shared one-level Undo button lives on the Rename/Folder/Extract
+views; the Analyze view (which hosts the regression Decouple flow) has
+none. After a decouple, the user must switch to another view to reach
+Undo — the success text says Undo works but not where. Candidate fix:
+add an Undo button in the Analyze view wired to the existing shared
+doUndo (~two lines, PANEL-SYNC — both panels, same commit). Not yet
+scheduled.
+
+## 2026-07-19 — Backlog / open options
+
+- (a) OPEN OPTION, undecided: extension icons + a toolbar action
+  ("Phase 2.1" polish). Would also un-grey the currently-inert toolbar
+  button, which is grey by design because the extension defines no
+  action. Offered, not decided.
+- (b) OPEN OPTION, undecided: restructure `extension/` so a loadable
+  manifest exists only under `dist/` (or a `src/`), removing the trap
+  where Load-unpacked on the `extension/` parent picks up a manifest
+  whose content-script files aren't present and silently fails to
+  inject. Offered after the real Brave incident, not decided.
+- (c) IN PROGRESS (release task): cut a release tag and pin the
+  userscript `@require` URLs from `main` to that tag — Steps 4-5 of the
+  release task. (No longer "someday"; actively scheduled.)
+- (d) SETTLED INTENTION: periodically spot-check that Desmos's
+  expression-list DOM (`.dcg-expressionitem[expr-id]`) still supports
+  jump-to-usage. It degrades to a silent no-op rather than throwing if
+  Desmos changes that DOM, so nothing surfaces the breakage except a
+  deliberate check (the test/live jump assertions are that check).
