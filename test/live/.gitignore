@@ -1,0 +1,7 @@
+# Live-harness runtime artifacts (never committed)
+node_modules/
+package-lock.json
+*.png
+*-profile*/
+ext-profile*/
+diag-profile*/
