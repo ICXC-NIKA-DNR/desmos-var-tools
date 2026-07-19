@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         desmos-var-tools
 // @namespace    https://github.com/ICXC-NIKA-DNR/desmos-var-tools
-// @version      0.3.0
+// @version      0.3.1
 // @description  Rename variables in the Desmos graphing calculator, with dry-run preview and one-level undo.
 // @author       James Hernandez
 // @match        https://www.desmos.com/calculator*
@@ -72,7 +72,12 @@
       '#dvt-close{border:none;background:none;cursor:pointer;font-size:14px;line-height:1;padding:0;}',
       '.dvt-tabs{display:flex;gap:2px;flex-wrap:wrap;margin-bottom:8px;}',
       '.dvt-tabs button{padding:3px 7px;margin-right:0;}',
-      '.dvt-tabs button.dvt-active{background:#2f72dc;color:#fff;border-color:#2f72dc;}',
+      // ID-prefixed to outrank the base '#dvt-body button' rule; without
+      // it the base background wins and the white text lands on light
+      // grey (the invisible-active-tab bug). Distinct from the disabled
+      // treatment (opacity .45 on the idle grey), which stays as-is.
+      '#dvt-body .dvt-tabs button.dvt-active{background:#2f72dc;color:#fff;',
+      'border-color:#2f72dc;font-weight:600;}',
       '.dvt-chk{display:block;margin:0 0 6px;font-size:11px;}',
       '.dvt-out{margin-top:8px;max-height:180px;overflow:auto;}',
       '.dvt-out .dvt-warn{color:#b45309;margin-bottom:4px;}',

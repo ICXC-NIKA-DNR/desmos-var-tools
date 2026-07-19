@@ -315,3 +315,24 @@ disclosed. Project state at sign-off: frozen engine (0.1.0) + analyze +
 macros modules, three delivery methods (bookmarklet rename-only by
 design; userscript and extension at 0.3.0 with the five-view panel),
 2D and 3D calculator support, all verified live.
+
+## 2026-07-18 — Fix: invisible active-tab label (0.3.1)
+
+Bug report: the active mode tab rendered its label white-on-light-grey
+(near-invisible), resembling the disabled-button style. Root cause was
+CSS specificity, not style reuse: the active rule
+`.dvt-tabs button.dvt-active` (0-2-1) lost the `background` war to the
+base `#dvt-body button` rule (1-0-1), while its `color:#fff` still
+applied — white text on the base grey. Confirmed live via computed
+styles before fixing (active tab bg 245,245,245 / color 255,255,255).
+
+Fix (PANEL-SYNC, both files in one commit, blocks regenerated
+byte-identical): active-tab selector is now ID-prefixed
+(`#dvt-body .dvt-tabs button.dvt-active`) so its blue fill wins, plus
+font-weight 600. Disabled treatment (opacity .45 on idle grey)
+unchanged and now verifiably distinct from active (solid blue, full
+opacity, bold white).
+
+Verified live in BOTH panels: all five tabs clicked, computed-style
+contrast ≥4.5:1 on each active label, active-vs-disabled distinctness
+asserted, screenshots recorded. 12/12. Consumers bumped to 0.3.1.
