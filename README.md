@@ -12,10 +12,16 @@ back. One-level undo is built in, and `setState` is called with
 
 ## Layout
 
-- [`core/rename-engine.js`](core/rename-engine.js) — the shared engine.
-  Pure JS: no DOM, no `window`, no browser/extension APIs, no build step,
-  no dependencies. Tested with `node:test`. The Phase 2 extension will
-  import this file unchanged.
+- [`core/rename-engine.js`](core/rename-engine.js) — the shared rename
+  engine. Pure JS: no DOM, no `window`, no browser/extension APIs, no
+  build step, no dependencies. Tested with `node:test`.
+- [`core/analyze.js`](core/analyze.js) — read-only analysis: dependency
+  map, unused-variable and multiple-definition scans, find-usages. Scans
+  a wider field set than rename (table cells, slider bounds, domains) so
+  usage answers are accurate; unused findings are advisory.
+- [`core/macros.js`](core/macros.js) — folder-suffix namespacing and
+  extract-to-constant, both executed through the unmodified engine with
+  one-level undo.
 - [`bookmarklet/`](bookmarklet/) — build script + generated one-click
   `javascript:` bookmarklet (prompt/confirm UI).
 - [`userscript/desmos-var-tools.user.js`](userscript/desmos-var-tools.user.js)
@@ -90,11 +96,14 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
    — the manager will offer to install it (the engine is pulled in via
    `@require` from this repo; no duplicate tokenizer).
 3. On any `desmos.com/calculator` or `desmos.com/3d` page an
-   **`a→b rename`** pill appears at
-   the bottom right. Click it to expand the panel: old name, new name,
-   **Preview** (shows the diff list and warnings), **Apply** (enabled only
-   while a fresh preview exists — editing an input re-disables it),
-   **Undo** (reverts the last rename).
+   **`a→b rename`** pill appears at the bottom right. The panel has five
+   views: **Rename** (preview-gated, as always), **Find** (usages with
+   click-to-jump), **Analyze** (advisory unused-variable and
+   duplicate-definition scan), **Folder** (suffix-namespace every
+   variable defined in a folder, refs outside the folder included),
+   **Extract** (turn a numeric literal into a named constant; exponents
+   skipped unless toggled). Every write path is preview-gated, repeats
+   warnings in a confirm, and shares one one-level **Undo**.
 
 ## Install: Chromium extension
 
@@ -111,7 +120,7 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
 ## Development
 
 ```
-node --test            # run the engine test suite (no deps, no build)
+node --test            # run all module test suites (no deps, no build)
 node bookmarklet/build.js   # rebuild the bookmarklet after core changes
 node extension/build.js     # rebuild extension/dist after core/panel changes
 ```
