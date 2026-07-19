@@ -303,3 +303,15 @@ macros 12). Live, both panels, real Desmos: 36/36 Phase 3 checks
 (including the drift-fix scenario). Full regression: 25/25, 12/12,
 19/19 (harnesses updated to inject the two new modules alongside the
 engine, since panel ready() now requires them).
+
+## 2026-07-18 — Phase 3 signed off
+
+Maintainer verified against the repo directly (builtin \tau, the
+applyRename(state, changes) signature, macros ordering vs the suffix
+rule) — no discrepancies. All six items approved as implemented;
+verification baseline confirmed (unit 22→46; live 25/25 + 12/12 +
+19/19 + 36/36). The Phase 2 drift-check correction was accepted as
+disclosed. Project state at sign-off: frozen engine (0.1.0) + analyze +
+macros modules, three delivery methods (bookmarklet rename-only by
+design; userscript and extension at 0.3.0 with the five-view panel),
+2D and 3D calculator support, all verified live.
