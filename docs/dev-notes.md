@@ -446,3 +446,59 @@ scheduled.
   jump-to-usage. It degrades to a silent no-op rather than throwing if
   Desmos changes that DOM, so nothing surfaces the breakage except a
   deliberate check (the test/live jump assertions are that check).
+
+## 2026-07-19 — Pre-release audit (Step 1 of the release task): findings & fixes, 0.4.2
+
+Full-codebase audit before the first public release. Classification
+reviewed and confirmed by the maintainer before fixing.
+
+**Fixed (consumers bumped to 0.4.2; engine untouched at 0.1.0):**
+1. `planFolderNamespace` silently skipped any folder variable with a
+   multi-char subscript (`l_{max}` → "Could not build a suffixed
+   name"): `definitionOf` returns NORMALIZED names (`l_max`), which are
+   not parseable identifier input, so `suffixName` failed. Same
+   normalized-vs-canonical class as the Phase 4 cascade bug, different
+   call site. The plan now carries canonical forms end-to-end; the
+   ordering map alone is keyed by normalized name. Regression test
+   added (the suites previously used only single-char subscripts —
+   which is exactly why this survived). Side effect: the Folder
+   preview now displays canonical oldNames (`l_{h} → l_{hS}`);
+   phase3-verify's assertion updated to match.
+2. Analyze view now has the shared Undo button (`dvt-an-undo`) —
+   closes the 2026-07-19 known-gap entry (decouple's Undo previously
+   required switching tabs).
+3. Panel `canonicalOf` rebuilds the braced form for normalized
+   multi-char-subscript names, so Analyze/Graph copy glyphs emit
+   paste-able identifiers (was: copied `l_max`, which the Rename/Find
+   inputs reject). Panel-side instance of bug class in item 1.
+4. Find view surfaces `parseIdentifier` errors instead of reporting
+   "No usages found" for invalid input (silent-failure path;
+   `findOccurrences` returns `[]` for unparseable names by contract).
+Items 2–4 are PANEL-SYNC changes: one commit, both blocks regenerated
+byte-identical (the userscript block is mechanically re-extracted from
+the extension's, not hand-copied). The block comment was also reworded
+to name "the other consumer" instead of self-referentially naming
+extension/panel.js in both files.
+
+**Docs corrected:** README said "five views" while listing six; the
+extension bullet named only the /calculator match (stale since /3d).
+Discovered during the fix pass: the claim that `-verify.js` naming
+keeps the live harnesses out of root `node --test` is FALSE — Node's
+default discovery includes every file under a `test/` directory, so a
+bare `node --test` runs the browser+network harnesses too. Both
+READMEs now document `node --test core/*.test.js` as the offline unit
+gate (a directory argument is not accepted by Node 22's runner).
+
+**Audited and deliberately NOT changed (maintainer-confirmed):**
+collision detection via warning-text matching; bookmarklet's
+pre-confirm state snapshot (modal dialogs block, no drift window);
+Folder Apply re-planning against fresh state (name-level intent
+preserved); the 45s panel poll giving up silently; planCascade's
+defensive unreachable breaks; dist manifest formatting; the
+load-unpacked-on-parent trap (backlog item b stays open).
+
+**Verification:** unit 71/71 (70 prior + the new regression test);
+full live sweep re-run green — 25/25, 12/12, 19/19, 36/36, 48/48,
+12/12, 12/12 — plus 5/5 ad-hoc live checks driving the three new
+panel behaviors (Find error surfacing, canonical copy round-trip,
+Analyze Undo enable/revert on a real decouple).

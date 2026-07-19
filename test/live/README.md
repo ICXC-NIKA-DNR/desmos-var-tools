@@ -5,10 +5,12 @@ Desmos" numbers cited in [docs/dev-notes.md](../../docs/dev-notes.md). They
 drive the **actual** bookmarklet payload, the **actual** userscript body, and
 the **actual** loaded extension against a live `desmos.com` page — not mocks.
 
-Unlike the unit suites (`node --test` at the repo root, zero dependencies),
-these require a browser and network, so they are run explicitly, not by
-auto-discovery. File names end in `-verify.js` (not `.test.js`) precisely so
-root `node --test` never picks them up.
+Unlike the unit suites (`node --test core/*.test.js`, zero dependencies),
+these require a browser and network. Note that a bare `node --test` at the
+repo root DOES run them too — Node's default test discovery includes every
+file under a directory named `test/`, regardless of the `-verify.js`
+naming — so use `node --test core/*.test.js` when you want only the
+offline unit gate.
 
 ## Harnesses
 

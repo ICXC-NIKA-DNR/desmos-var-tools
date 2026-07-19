@@ -31,8 +31,8 @@ back. One-level undo is built in, and `setState` is called with
   — Tampermonkey/Violentmonkey script with a small persistent panel.
 - [`extension/`](extension/) — Manifest V3 Chromium extension (same panel,
   engine bundled at build time, zero permissions beyond the
-  `desmos.com/calculator` content-script match). `extension/dist/` is the
-  committed, loadable build.
+  `desmos.com/calculator` and `desmos.com/3d` content-script matches).
+  `extension/dist/` is the committed, loadable build.
 - [`docs/dev-notes.md`](docs/dev-notes.md) — append-only design decision log.
 
 The userscript and extension deliberately duplicate the panel code
@@ -99,10 +99,11 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
    — the manager will offer to install it (the engine is pulled in via
    `@require` from this repo; no duplicate tokenizer).
 3. On any `desmos.com/calculator` or `desmos.com/3d` page an
-   **`a→b rename`** pill appears at the bottom right. The panel has five
+   **`a→b rename`** pill appears at the bottom right. The panel has six
    views: **Rename** (preview-gated, as always), **Find** (usages with
-   click-to-jump), **Analyze** (advisory unused-variable and
-   duplicate-definition scan), **Folder** (suffix-namespace every
+   click-to-jump), **Analyze** (advisory unused-variable,
+   duplicate-definition, and circular-definition scan, plus regression
+   decoupling and variable-map export), **Folder** (suffix-namespace every
    variable defined in a folder, refs outside the folder included),
    **Extract** (turn a numeric literal into a named constant; exponents
    skipped unless toggled), and **Graph** (force-directed dependency
@@ -128,10 +129,13 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
 ## Development
 
 ```
-node --test            # run all module test suites (no deps, no build)
+node --test core/*.test.js  # run the unit suites (no deps, no build, no network)
 node bookmarklet/build.js   # rebuild the bookmarklet after core changes
 node extension/build.js     # rebuild extension/dist after core/panel changes
 ```
+
+(A bare `node --test` also picks up everything under `test/` — including
+the [live harnesses](test/live/), which need a browser and network.)
 
 ## Manual verification checklist (not unit-testable)
 
