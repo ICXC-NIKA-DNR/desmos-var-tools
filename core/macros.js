@@ -376,12 +376,116 @@
     return { newState: a2.newState, previousState: a2.previousState };
   }
 
+  // ---------------- Phase 4 item 3: regression decoupling ----------------
+
+  var DISABLED_PREFIX = '[disabled regression] ';
+
+  // Turns a solved regression's fitted parameters into plain assignment
+  // expressions and DISABLES the original by converting it to a text
+  // item (same id, latex preserved in the text). Probe-verified
+  // mechanics (see dev-notes): there is no native disabled state,
+  // hidden:true does not stop a regression defining its parameters, and
+  // leaving the regression active would silently turn externally
+  // defined parameters into fixed inputs (Desmos stops fitting them).
+  function planRegressionDecouple(state, expressionId) {
+    var warnings = [];
+    var fail = function () {
+      return { ok: false, expressionId: expressionId, assignments: [],
+        disabledText: null, originalLatex: null, warnings: warnings };
+    };
+    var list = (state && state.expressions && state.expressions.list) || [];
+    var item = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === expressionId) { item = list[i]; break; }
+    }
+    if (!item || typeof item.latex !== 'string') {
+      warnings.push('Expression "' + expressionId + '" not found.');
+      return fail();
+    }
+    if (item.latex.indexOf('\\sim') === -1) {
+      warnings.push('Expression "' + expressionId + '" is not a regression.');
+      return fail();
+    }
+    var params = item.regressionParameters;
+    if (!params || typeof params !== 'object' || Object.keys(params).length === 0) {
+      warnings.push('Regression "' + expressionId + '" has no solved ' +
+        'parameters (still solving, or errored).');
+      return fail();
+    }
+    var deps = analyze.analyzeDependencies(state).variables;
+    var assignments = [];
+    Object.keys(params).forEach(function (key) {
+      var id = engine.parseIdentifier(key);
+      if (!id.ok || typeof params[key] !== 'number' || !isFinite(params[key])) {
+        warnings.push('Skipping parameter "' + key + '" (unparseable name ' +
+          'or non-numeric value).');
+        return;
+      }
+      // Full stored precision on purpose: truncating would change the graph.
+      assignments.push({ name: id.name, latex: id.canonical + '=' + String(params[key]) });
+      var d = deps[id.name];
+      if (d && d.definedIn.length > 0) {
+        warnings.push('"' + id.name + '" is also defined in ' +
+          d.definedIn.join(', ') + ' — the new assignment will conflict.');
+      }
+    });
+    if (assignments.length === 0) {
+      warnings.push('No usable parameters to extract.');
+      return fail();
+    }
+    return {
+      ok: true,
+      expressionId: expressionId,
+      originalLatex: item.latex,
+      disabledText: DISABLED_PREFIX + item.latex,
+      assignments: assignments,
+      warnings: warnings
+    };
+  }
+
+  // Drift criterion: the regression's latex must still match the plan.
+  // Undo (one-level) restores the original item exactly, styling
+  // included; manual recovery later = copy the latex out of the text
+  // note (styling lost) — stated in the consumers' UI.
+  function applyRegressionDecouple(state, plan) {
+    if (!plan || plan.ok !== true) {
+      throw new Error('applyRegressionDecouple: invalid plan — run ' +
+        'planRegressionDecouple first.');
+    }
+    var previousState = deepClone(state);
+    var newState = deepClone(state);
+    var list = newState && newState.expressions && newState.expressions.list;
+    if (!Array.isArray(list)) {
+      throw new Error('applyRegressionDecouple: state has no expressions.list');
+    }
+    var idx = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === plan.expressionId) { idx = i; break; }
+    }
+    if (idx === -1 || list[idx].latex !== plan.originalLatex) {
+      throw new Error('applyRegressionDecouple: regression "' +
+        plan.expressionId + '" changed since preview — re-run the preview.');
+    }
+    list[idx] = { type: 'text', id: plan.expressionId, text: plan.disabledText };
+    var n = 1;
+    var insert = plan.assignments.map(function (a) {
+      while (list.some(function (it) { return it && it.id === 'dvt-regress-' + n; })) n++;
+      var expr = { type: 'expression', id: 'dvt-regress-' + n, latex: a.latex };
+      n++;
+      return expr;
+    });
+    list.splice.apply(list, [idx + 1, 0].concat(insert));
+    return { newState: newState, previousState: previousState };
+  }
+
   return {
     planFolderNamespace: planFolderNamespace,
     applyFolderNamespace: applyFolderNamespace,
     planExtract: planExtract,
     applyExtract: applyExtract,
     planCascade: planCascade,
-    applyCascade: applyCascade
+    applyCascade: applyCascade,
+    planRegressionDecouple: planRegressionDecouple,
+    applyRegressionDecouple: applyRegressionDecouple
   };
 });

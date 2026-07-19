@@ -239,3 +239,89 @@ test('regression: collision checks work for multi-char-subscript names', () => {
   assert.equal(casc.ok, true);
   assert.equal(casc.cascadeTarget, 'c_{ggold}');
 });
+
+// --- Phase 4 item 3: regression decoupling ---
+
+const { planRegressionDecouple, applyRegressionDecouple } = require('./macros.js');
+
+function regState() {
+  // Shape matches the live-probed getState() output for regressions.
+  return mkState([
+    { type: 'table', columns: [
+      { latex: 'x_{1}', values: ['1', '2', '3', '4'] },
+      { latex: 'y_{1}', values: ['2.1', '4.2', '5.9', '8.4'] } ] },
+    { type: 'expression', latex: 'y_{1}\\sim mx_{1}+b',
+      color: '#000000', residualVariable: 'e_{1}',
+      regressionParameters: { m: 2.06, b: 0 } },
+    'f\\left(x\\right)=mx+b',
+    { type: 'expression', latex: 'y_{1}\\sim a_{1}x_{1}^{2}+c',
+      regressionParameters: { 'a_{1}': 0.40232558139534885, c: 2.1325581395348836 } },
+  ]);
+}
+
+test('decouple plan: assignments from params, full precision, latex keys', () => {
+  const plan = planRegressionDecouple(regState(), 'e3');
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.assignments.map(a => a.latex), [
+    'a_{1}=0.40232558139534885',
+    'c=2.1325581395348836',
+  ]);
+  assert.equal(plan.disabledText,
+    '[disabled regression] y_{1}\\sim a_{1}x_{1}^{2}+c');
+  assert.equal(plan.warnings.length, 0);
+});
+
+test('decouple plan: warns when a param is defined elsewhere', () => {
+  const state = regState();
+  state.expressions.list.push({ type: 'expression', id: 'e4', latex: 'm=5' });
+  const plan = planRegressionDecouple(state, 'e1');
+  assert.equal(plan.ok, true);
+  assert.match(plan.warnings[0], /"m" is also defined in e4/);
+});
+
+test('decouple plan: rejects non-regressions and unsolved regressions', () => {
+  assert.match(planRegressionDecouple(regState(), 'e2').warnings[0],
+    /not a regression/);
+  assert.match(planRegressionDecouple(regState(), 'nope').warnings[0],
+    /not found/);
+  const unsolved = mkState([
+    { type: 'expression', latex: 'y_{1}\\sim mx_{1}+b' }]);
+  assert.match(planRegressionDecouple(unsolved, 'e0').warnings[0],
+    /no solved parameters/);
+});
+
+test('decouple apply: converts to text in place, inserts assignments, undo exact', () => {
+  const state = regState();
+  const before = snap(state);
+  const plan = planRegressionDecouple(state, 'e1');
+  const { newState, previousState } = applyRegressionDecouple(state, plan);
+  assert.deepEqual(state, before); // input untouched
+  const ids = newState.expressions.list.map(e => e.id);
+  assert.deepEqual(ids, ['e0', 'e1', 'dvt-regress-1', 'dvt-regress-2', 'e2', 'e3']);
+  const conv = newState.expressions.list[1];
+  assert.deepEqual(conv, { type: 'text', id: 'e1',
+    text: '[disabled regression] y_{1}\\sim mx_{1}+b' });
+  assert.equal(newState.expressions.list[2].latex, 'm=2.06');
+  assert.equal(newState.expressions.list[3].latex, 'b=0');
+  const undone = undoRename(previousState);
+  assert.deepEqual(undone, before); // exact restore incl. color/residual
+});
+
+test('decouple apply: refuses drifted regression latex', () => {
+  const state = regState();
+  const plan = planRegressionDecouple(state, 'e1');
+  const drifted = snap(state);
+  drifted.expressions.list[1].latex = 'y_{1}\\sim mx_{1}';
+  assert.throws(() => applyRegressionDecouple(drifted, plan), /re-run the preview/);
+});
+
+test('decouple apply: fresh ids avoid collisions with existing dvt-regress ids', () => {
+  const state = regState();
+  state.expressions.list.push(
+    { type: 'expression', id: 'dvt-regress-1', latex: 'q_{9}=1' });
+  const plan = planRegressionDecouple(state, 'e1');
+  const { newState } = applyRegressionDecouple(state, plan);
+  const ids = newState.expressions.list.map(e => e.id);
+  assert.deepEqual(ids.filter(i => i.startsWith('dvt-regress')).sort(),
+    ['dvt-regress-1', 'dvt-regress-2', 'dvt-regress-3']);
+});
