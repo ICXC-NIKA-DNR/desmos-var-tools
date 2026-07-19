@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         desmos-var-tools
 // @namespace    https://github.com/ICXC-NIKA-DNR/desmos-var-tools
-// @version      0.4.0
+// @version      0.4.1
 // @description  Rename variables in the Desmos graphing calculator, with dry-run preview and one-level undo.
 // @author       James Hernandez
 // @match        https://www.desmos.com/calculator*
@@ -440,6 +440,64 @@
             if (first && first.definedIn.length) jumpTo(first.definedIn[0]);
           });
           addCopyGlyph(d, cy.chain[0]);
+          out.appendChild(d);
+        });
+
+        // Regressions: decouple fitted parameters into plain assignments.
+        var regs = state.expressions.list.filter(function (it) {
+          return it && typeof it.latex === 'string' &&
+            it.latex.indexOf('\\sim') !== -1;
+        });
+        out.appendChild(el('div', null, 'Regressions:'));
+        if (regs.length === 0) out.appendChild(el('div', null, 'none'));
+        regs.forEach(function (it) {
+          var solved = it.regressionParameters &&
+            Object.keys(it.regressionParameters).length > 0;
+          var d = el('div', { 'class': 'dvt-diff' },
+            it.id + ': ' + it.latex + (solved ? '' : ' (unsolved)'));
+          if (solved) {
+            var btn = el('button', { 'class': 'dvt-reg-btn',
+              title: 'Turn fitted parameters into plain assignments and ' +
+                'disable this regression' }, 'Decouple');
+            btn.addEventListener('click', function () {
+              var plan = M.planRegressionDecouple(freshState(), it.id);
+              clearNode(out);
+              renderWarnings(out, plan.warnings);
+              if (!plan.ok) return;
+              out.appendChild(el('div', null, 'Will create:'));
+              plan.assignments.forEach(function (a) {
+                out.appendChild(el('div', { 'class': 'dvt-diff' }, a.latex));
+              });
+              out.appendChild(el('div', { 'class': 'dvt-diff' },
+                'Original becomes a note: ' + plan.disabledText));
+              out.appendChild(el('div', { 'class': 'dvt-warn' },
+                'Undo restores the regression exactly; recovering later by ' +
+                'hand means copying the latex out of the note (styling lost).'));
+              var applyBtn = el('button', { id: 'dvt-reg-apply' }, 'Apply decouple');
+              applyBtn.addEventListener('click', function () {
+                if (!confirmWarnings(plan.warnings, plan.assignments.length)) return;
+                var applied;
+                try {
+                  applied = M.applyRegressionDecouple(freshState(), plan);
+                } catch (e) {
+                  clearNode(out);
+                  out.appendChild(el('div', { 'class': 'dvt-err' },
+                    'Graph changed since preview — rescan and retry. (' +
+                    e.message + ')'));
+                  return;
+                }
+                window.Calc.setState(applied.newState, { allowUndo: true });
+                setUndo(applied.previousState, 'decouple ' + it.id);
+                clearNode(out);
+                out.appendChild(el('div', { 'class': 'dvt-ok' },
+                  'Decoupled ' + plan.assignments.length + ' parameter(s); ' +
+                  'regression disabled as a note. Undo restores it exactly.'));
+              });
+              out.appendChild(applyBtn);
+            });
+            d.appendChild(document.createTextNode(' '));
+            d.appendChild(btn);
+          }
           out.appendChild(d);
         });
       });
