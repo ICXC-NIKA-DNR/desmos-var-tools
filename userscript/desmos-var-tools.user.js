@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         desmos-var-tools
 // @namespace    https://github.com/ICXC-NIKA-DNR/desmos-var-tools
-// @version      0.3.1
+// @version      0.4.0
 // @description  Rename variables in the Desmos graphing calculator, with dry-run preview and one-level undo.
 // @author       James Hernandez
 // @match        https://www.desmos.com/calculator*
@@ -87,7 +87,14 @@
       '.dvt-out .dvt-ok{color:#15803d;margin-top:4px;}',
       '.dvt-out .dvt-err{color:#b91c1c;margin-top:4px;}',
       '.dvt-row{cursor:pointer;}',
-      '.dvt-row:hover{background:#f0f6ff;}'
+      '.dvt-row:hover{background:#f0f6ff;}',
+      '.dvt-copy{margin-left:4px;cursor:pointer;color:#2f72dc;}',
+      '.dvt-export-ta{width:100%;height:110px;font-family:monospace;font-size:10px;',
+      'margin-top:6px;box-sizing:border-box;}',
+      '#dvt-graph-svg{border:1px solid #eee;border-radius:4px;background:#fafafa;',
+      'cursor:grab;display:block;margin-top:6px;width:100%;height:210px;}',
+      '#dvt-graph-svg text{font-size:9px;cursor:pointer;}',
+      '#dvt-g-info{margin-top:4px;color:#666;font-size:11px;}'
     ].join('');
     document.head.appendChild(style);
 
@@ -146,6 +153,47 @@
         '\n\nApply ' + n + ' change(s) anyway?');
     }
 
+    function canonicalOf(name) {
+      var id = T.parseIdentifier(name);
+      return id.ok ? id.canonical : name;
+    }
+
+    // Clipboard with legacy fallback; transient feedback in feedbackNode.
+    function copyText(text, feedbackNode) {
+      function done() {
+        if (!feedbackNode) return;
+        var prev = feedbackNode.textContent;
+        feedbackNode.textContent = 'Copied: ' + text;
+        setTimeout(function () { feedbackNode.textContent = prev; }, 1200);
+      }
+      function legacy() {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) { /* best effort */ }
+        document.body.removeChild(ta);
+        done();
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, legacy);
+        } else { legacy(); }
+      } catch (e) { legacy(); }
+    }
+
+    // Small copy affordance appended to a row; copies canonical name.
+    function addCopyGlyph(row, name) {
+      var cp = el('span', { 'class': 'dvt-copy', title: 'Copy name' }, '⧉');
+      cp.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        copyText(canonicalOf(name), row);
+      });
+      row.appendChild(cp);
+    }
+
     // ---- global one-level undo (rename / folder / extract share it) ----
     var undoSlot = null;
     var undoButtons = [];
@@ -169,7 +217,7 @@
 
     // ---- tabs/views ----
     var MODES = [['rename', 'Rename'], ['find', 'Find'], ['analyze', 'Analyze'],
-      ['folder', 'Folder'], ['extract', 'Extract']];
+      ['folder', 'Folder'], ['extract', 'Extract'], ['graph', 'Graph']];
     var tabsRow = el('div', { 'class': 'dvt-tabs' });
     var views = {};
     var tabBtns = {};
@@ -202,21 +250,43 @@
       var out = el('div', { id: 'dvt-out', 'class': 'dvt-out' });
       var row = el('div');
       row.appendChild(previewBtn); row.appendChild(applyBtn); row.appendChild(undoBtn);
-      v.appendChild(oldIn); v.appendChild(newIn); v.appendChild(row); v.appendChild(out);
+      // Cascade controls: only revealed when a preview hits a collision.
+      var cascRow = el('div', { id: 'dvt-casc-row', hidden: '' });
+      var cascSuffix = el('input', { id: 'dvt-casc-suffix',
+        placeholder: 'cascade suffix', value: 'old' });
+      var cascBtn = el('button', { id: 'dvt-casc-preview',
+        title: 'Rename the existing variable out of the way first' }, 'Cascade…');
+      var cascApply = el('button', { id: 'dvt-casc-apply', disabled: '' }, 'Apply cascade');
+      var cascBtnRow = el('div');
+      cascBtnRow.appendChild(cascBtn); cascBtnRow.appendChild(cascApply);
+      cascRow.appendChild(cascSuffix); cascRow.appendChild(cascBtnRow);
+      v.appendChild(oldIn); v.appendChild(newIn); v.appendChild(row);
+      v.appendChild(cascRow); v.appendChild(out);
 
       // Apply is enabled only while a fresh preview exists; editing either
       // input invalidates it. Apply re-reads the live state, so the
       // engine's drift check genuinely protects concurrent edits.
       var pending = null;
-      function invalidate() { pending = null; applyBtn.disabled = true; }
+      var cascPending = null;
+      function invalidate() {
+        pending = null; applyBtn.disabled = true;
+        cascPending = null; cascApply.disabled = true; cascRow.hidden = true;
+      }
       oldIn.addEventListener('input', invalidate);
       newIn.addEventListener('input', invalidate);
+      cascSuffix.addEventListener('input', function () {
+        cascPending = null; cascApply.disabled = true;
+      });
 
       previewBtn.addEventListener('click', function () {
         invalidate();
         clearNode(out);
         var res = T.renamePreview(freshState(), oldIn.value, newIn.value);
         renderWarnings(out, res.warnings);
+        var collided = res.warnings.some(function (w) {
+          return w.indexOf('already in use') !== -1;
+        });
+        if (collided) cascRow.hidden = false;
         if (res.changes.length === 0) {
           out.appendChild(el('div', null, 'No changes.'));
           return;
@@ -225,6 +295,54 @@
         pending = { changes: res.changes, warnings: res.warnings,
           label: oldIn.value.trim() + ' → ' + newIn.value.trim() };
         applyBtn.disabled = false;
+      });
+
+      cascBtn.addEventListener('click', function () {
+        cascPending = null;
+        cascApply.disabled = true;
+        clearNode(out);
+        var plan = M.planCascade(freshState(), oldIn.value, newIn.value,
+          { suffix: cascSuffix.value.trim() });
+        renderWarnings(out, plan.warnings);
+        if (!plan.ok) return;
+        out.appendChild(el('div', null, 'Step 1 — vacate: ' +
+          plan.steps[0].oldName + ' → ' + plan.cascadeTarget));
+        renderDiffs(out, plan.previews[0].changes);
+        out.appendChild(el('div', null, 'Step 2 — primary: ' +
+          plan.steps[1].oldName + ' → ' + plan.steps[1].newName));
+        renderDiffs(out, plan.previews[1].changes);
+        out.appendChild(el('div', { 'class': 'dvt-warn' },
+          'Note: after applying, Undo reverts only step 2 (the primary ' +
+          'rename); ' + plan.cascadeTarget + ' stays.'));
+        cascPending = plan;
+        cascApply.disabled = false;
+      });
+
+      cascApply.addEventListener('click', function () {
+        if (!cascPending) return;
+        if (!confirmWarnings(cascPending.warnings,
+          cascPending.previews[0].changes.length +
+          cascPending.previews[1].changes.length)) return;
+        var applied;
+        try {
+          applied = M.applyCascade(freshState(), cascPending);
+        } catch (e) {
+          clearNode(out);
+          out.appendChild(el('div', { 'class': 'dvt-err' },
+            'Graph changed since preview — run Cascade again. (' + e.message + ')'));
+          invalidate();
+          return;
+        }
+        window.Calc.setState(applied.newState, { allowUndo: true });
+        setUndo(applied.previousState,
+          cascPending.steps[1].oldName + ' → ' + cascPending.steps[1].newName +
+          ' (cascade primary)');
+        var target = cascPending.cascadeTarget;
+        invalidate();
+        clearNode(out);
+        out.appendChild(el('div', { 'class': 'dvt-ok' },
+          'Cascaded: existing variable moved to ' + target + ', then primary ' +
+          'rename applied. Undo reverts only the primary rename.'));
       });
 
       applyBtn.addEventListener('click', function () {
@@ -279,20 +397,27 @@
     (function () {
       var v = views.analyze;
       var scanBtn = el('button', { id: 'dvt-an-btn' }, 'Scan graph');
+      var exportBtn = el('button', { id: 'dvt-an-export' }, 'Export map');
       var out = el('div', { id: 'dvt-an-out', 'class': 'dvt-out' });
-      var row = el('div'); row.appendChild(scanBtn);
-      v.appendChild(row); v.appendChild(out);
+      var ta = el('textarea', { id: 'dvt-an-ta', 'class': 'dvt-export-ta',
+        readonly: '', hidden: '' });
+      var copyMapBtn = el('button', { id: 'dvt-an-copy', hidden: '' }, 'Copy map');
+      var row = el('div'); row.appendChild(scanBtn); row.appendChild(exportBtn);
+      v.appendChild(row); v.appendChild(ta); v.appendChild(copyMapBtn); v.appendChild(out);
       scanBtn.addEventListener('click', function () {
         clearNode(out);
         var state = freshState();
+        var dvars = A.analyzeDependencies(state).variables;
         var unused = A.findUnusedVariables(state);
         var conflicts = A.findConflicts(state);
+        var cycles = A.findCycles(state);
         out.appendChild(el('div', null, 'Unused (advisory — labels/actions are not scanned):'));
         if (unused.length === 0) out.appendChild(el('div', null, 'none'));
         unused.forEach(function (u) {
           var d = el('div', { 'class': 'dvt-warn dvt-row', title: 'Jump to definition' },
             '⚠ ' + u.name + ' — defined in ' + u.definedIn.join(', ') + ', never referenced');
           d.addEventListener('click', function () { jumpTo(u.definedIn[0]); });
+          addCopyGlyph(d, u.name);
           out.appendChild(d);
         });
         out.appendChild(el('div', null, 'Conflicts (multiple definitions):'));
@@ -301,9 +426,29 @@
           var d = el('div', { 'class': 'dvt-warn dvt-row', title: 'Jump to first definition' },
             '⚠ ' + c.name + ' — defined in ' + c.expressionIds.join(', '));
           d.addEventListener('click', function () { jumpTo(c.expressionIds[0]); });
+          addCopyGlyph(d, c.name);
+          out.appendChild(d);
+        });
+        out.appendChild(el('div', null, 'Cycles (circular definitions):'));
+        if (cycles.length === 0) out.appendChild(el('div', null, 'none'));
+        cycles.forEach(function (cy) {
+          var d = el('div', { 'class': 'dvt-warn dvt-row',
+            title: 'Jump to first definition in the cycle' },
+            '⚠ ' + cy.chain.join(' → '));
+          d.addEventListener('click', function () {
+            var first = dvars[cy.chain[0]];
+            if (first && first.definedIn.length) jumpTo(first.definedIn[0]);
+          });
+          addCopyGlyph(d, cy.chain[0]);
           out.appendChild(d);
         });
       });
+      exportBtn.addEventListener('click', function () {
+        ta.value = A.exportVariableMap(freshState(), 'markdown');
+        ta.hidden = false;
+        copyMapBtn.hidden = false;
+      });
+      copyMapBtn.addEventListener('click', function () { copyText(ta.value, out); });
     })();
 
     // ---- Folder view ----
@@ -446,6 +591,133 @@
           ' expression(s). Undo reverts everything.'));
       });
     })();
+
+    // ---- Graph view: hand-rolled force-directed dependency graph ----
+    (function () {
+      var v = views.graph;
+      var SVGNS = 'http://www.w3.org/2000/svg';
+      var layoutBtn = el('button', { id: 'dvt-g-layout',
+        title: 'Re-run the layout with a new seed' }, 'Re-layout');
+      var row = el('div'); row.appendChild(layoutBtn);
+      var svg = document.createElementNS(SVGNS, 'svg');
+      svg.setAttribute('id', 'dvt-graph-svg');
+      var info = el('div', { id: 'dvt-g-info' });
+      v.appendChild(row); v.appendChild(svg); v.appendChild(info);
+
+      var LW = 500, LH = 420; // layout space; svg viewBox pans/zooms over it
+      var vb = { x: 0, y: 0, w: LW, h: LH };
+      function applyVB() {
+        svg.setAttribute('viewBox', vb.x + ' ' + vb.y + ' ' + vb.w + ' ' + vb.h);
+      }
+      function svgEl(tag, attrs) {
+        var n = document.createElementNS(SVGNS, tag);
+        Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+        return n;
+      }
+
+      var seed = 42;
+      function render() {
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        var g = A.buildDependencyGraph(freshState());
+        if (g.nodes.length === 0) {
+          info.textContent = 'No variables in this graph.';
+          return;
+        }
+        info.textContent = g.nodes.length + ' variable(s), ' + g.edges.length +
+          ' dependency edge(s)' +
+          (g.cycles.length ? ' — ' + g.cycles.length + ' cycle(s) in red' : '') +
+          (g.nodes.length > 3000 ? ' — too many for force layout (static placement)' : '') +
+          '. Drag to pan, wheel to zoom, click node to jump, label to copy.';
+        var pos = A.layoutDependencyGraph(g, { width: LW, height: LH, seed: seed });
+        vb = { x: 0, y: 0, w: LW, h: LH };
+        applyVB();
+        var defs = svgEl('defs');
+        var mk = svgEl('marker', { id: 'dvt-arrow', viewBox: '0 0 10 10',
+          refX: '18', refY: '5', markerWidth: '5', markerHeight: '5',
+          orient: 'auto-start-reverse' });
+        var mp = svgEl('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: '#999' });
+        mk.appendChild(mp); defs.appendChild(mk); svg.appendChild(defs);
+        g.edges.forEach(function (e) {
+          if (e.from === e.to) return; // self-loop shown by node ring
+          var a = pos[e.from], b = pos[e.to];
+          var ln = svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+            stroke: e.cycle ? '#c0392b' : '#bbb',
+            'marker-end': 'url(#dvt-arrow)' });
+          if (e.cycle) {
+            ln.setAttribute('stroke-dasharray', '4 2');
+            ln.setAttribute('stroke-width', '2');
+            ln.setAttribute('class', 'dvt-cycle-edge');
+          }
+          svg.appendChild(ln);
+        });
+        var inCycle = {};
+        g.cycles.forEach(function (c) {
+          c.members.forEach(function (m) { inCycle[m] = true; });
+        });
+        g.nodes.forEach(function (n) {
+          var p = pos[n.name];
+          var c = svgEl('circle', { cx: p.x, cy: p.y, r: '7',
+            fill: n.defined ? '#2f72dc' : '#fff',
+            stroke: inCycle[n.name] === true ? '#c0392b' : '#2f72dc',
+            'stroke-width': inCycle[n.name] === true ? '2.5' : '1.5' });
+          c.style.cursor = 'pointer';
+          var tt = document.createElementNS(SVGNS, 'title');
+          tt.textContent = n.name + (n.defined
+            ? ' — defined in ' + n.definedIn.join(', ') + ' (click to jump)'
+            : ' — referenced but never defined');
+          c.appendChild(tt);
+          c.addEventListener('click', function () {
+            if (n.definedIn.length) jumpTo(n.definedIn[0]);
+          });
+          svg.appendChild(c);
+          var tx = svgEl('text', { x: p.x + 9, y: p.y + 3, fill: '#333' });
+          tx.textContent = n.name;
+          var t2 = document.createElementNS(SVGNS, 'title');
+          t2.textContent = 'Click to copy ' + n.name;
+          tx.appendChild(t2);
+          tx.addEventListener('click', function () {
+            copyText(canonicalOf(n.name), info);
+          });
+          svg.appendChild(tx);
+        });
+      }
+      layoutBtn.addEventListener('click', function () { seed++; render(); });
+      onShow.graph = render;
+
+      // Pan (drag) + zoom (wheel) — plain listeners over the viewBox.
+      var drag = null;
+      svg.addEventListener('mousedown', function (ev) {
+        drag = { x: ev.clientX, y: ev.clientY, vx: vb.x, vy: vb.y };
+        ev.preventDefault();
+      });
+      window.addEventListener('mousemove', function (ev) {
+        if (!drag) return;
+        var scale = vb.w / (svg.clientWidth || LW);
+        vb.x = drag.vx - (ev.clientX - drag.x) * scale;
+        vb.y = drag.vy - (ev.clientY - drag.y) * scale;
+        applyVB();
+      });
+      window.addEventListener('mouseup', function () { drag = null; });
+      svg.addEventListener('wheel', function (ev) {
+        ev.preventDefault();
+        var f = ev.deltaY > 0 ? 1.15 : 1 / 1.15;
+        var nw = Math.min(4000, Math.max(60, vb.w * f));
+        var nh = nw * (LH / LW);
+        vb.x += (vb.w - nw) / 2;
+        vb.y += (vb.h - nh) / 2;
+        vb.w = nw; vb.h = nh;
+        applyVB();
+      }, { passive: false });
+    })();
+
+    // Alt+Shift+V toggles the panel. Visibility only — never a write path.
+    document.addEventListener('keydown', function (ev) {
+      if (ev.altKey && ev.shiftKey && ev.code === 'KeyV') {
+        ev.preventDefault();
+        if (body.hidden) { openBtn.hidden = true; body.hidden = false; }
+        else { body.hidden = true; openBtn.hidden = false; }
+      }
+    });
 
     showView('rename');
   }
