@@ -40,11 +40,15 @@ if (usBlock !== extBlock) {
   process.exit(1);
 }
 
-const enginePath = path.join(ROOT, 'core', 'rename-engine.js');
-const engine = fs.readFileSync(enginePath, 'utf8');
+// Core modules bundled verbatim; each is byte-checked after copy.
+const CORE_FILES = ['rename-engine.js', 'analyze.js', 'macros.js'];
 
 fs.mkdirSync(DIST, { recursive: true });
-fs.writeFileSync(path.join(DIST, 'rename-engine.js'), engine);
+const coreSources = {};
+CORE_FILES.forEach((f) => {
+  coreSources[f] = fs.readFileSync(path.join(ROOT, 'core', f), 'utf8');
+  fs.writeFileSync(path.join(DIST, f), coreSources[f]);
+});
 fs.copyFileSync(path.join(__dirname, 'panel.js'), path.join(DIST, 'panel.js'));
 
 const manifest = JSON.parse(
@@ -56,11 +60,13 @@ fs.writeFileSync(path.join(DIST, 'manifest.json'),
   JSON.stringify(manifest, null, 2) + '\n');
 
 // Post-copy verification: what will ship must equal core, byte for byte.
-const shipped = fs.readFileSync(path.join(DIST, 'rename-engine.js'), 'utf8');
-if (shipped !== engine) {
-  console.error('dist/rename-engine.js does not match core/; refusing.');
-  process.exit(1);
-}
+CORE_FILES.forEach((f) => {
+  const shipped = fs.readFileSync(path.join(DIST, f), 'utf8');
+  if (shipped !== coreSources[f]) {
+    console.error('dist/' + f + ' does not match core/; refusing.');
+    process.exit(1);
+  }
+});
 
 console.log('Built extension/dist (version ' + manifest.version +
-  ', engine byte-identical to core, PANEL-SYNC blocks identical)');
+  ', core modules byte-identical to core/, PANEL-SYNC blocks identical)');

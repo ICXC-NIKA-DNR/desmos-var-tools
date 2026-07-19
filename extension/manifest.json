@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "desmos-var-tools",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Rename variables in the Desmos graphing calculator, with dry-run preview and one-level undo.",
   "content_scripts": [
     {
@@ -9,7 +9,7 @@
         "https://www.desmos.com/calculator*",
         "https://www.desmos.com/3d*"
       ],
-      "js": ["rename-engine.js", "panel.js"],
+      "js": ["rename-engine.js", "analyze.js", "macros.js", "panel.js"],
       "world": "MAIN",
       "run_at": "document_idle"
     }
