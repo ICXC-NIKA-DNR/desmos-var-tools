@@ -1,0 +1,300 @@
+// desmos-var-tools — macros module (Phase 3, items 5-6).
+//
+// Plan generators that execute through the UNMODIFIED engine:
+// folder-level namespacing runs each rename through renamePreview/
+// applyRename sequentially; extract-to-constant produces span-splice
+// changes in applyRename's own change shape. Pure JS, no DOM/browser
+// APIs, node:test.
+//
+// Public API:
+//   planFolderNamespace(state, folderId, suffix)
+//     -> { renames: [{oldName, newName}], warnings }
+//   applyFolderNamespace(state, renames)
+//     -> { newState, previousState, warnings, applied }
+//   planExtract(state, literal, newName, opts)
+//     -> { definition, changes, warnings }   opts: { includeExponents }
+//   applyExtract(state, plan) -> { newState, previousState }
+//
+// Undo for both macros is the standard one-level path:
+// undoRename(previousState). Write scope is applyRename's write scope
+// (expression latex + table column headers); analysis-only fields are
+// never written.
+
+(function (root, factory) {
+  'use strict';
+  if (typeof module === 'object' && module !== null && module.exports) {
+    module.exports = factory(require('./rename-engine.js'), require('./analyze.js'));
+  } else {
+    root.DesmosVarToolsMacros = factory(root.DesmosVarTools, root.DesmosVarToolsAnalyze);
+  }
+})(typeof self !== 'undefined' ? self : globalThis, function (engine, analyze) {
+  'use strict';
+
+  function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // ---------------- Item 5: folder-level namespacing ----------------
+
+  // Suffix rule (signed off): a -> a_{S}; l_h -> l_{hS}; \theta_1 -> \theta_{1S}.
+  function suffixName(name, suffix) {
+    var id = engine.parseIdentifier(name);
+    if (!id.ok) return null;
+    var m = /^(.*?)_\{?(.*?)\}?$/.exec(id.canonical);
+    if (id.canonical.indexOf('_') === -1) {
+      return id.canonical + '_{' + suffix + '}';
+    }
+    return m[1] + '_{' + m[2] + suffix + '}';
+  }
+
+  function planFolderNamespace(state, folderId, suffix) {
+    var warnings = [];
+    var renames = [];
+    var list = (state && state.expressions && state.expressions.list) || [];
+    var folder = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].type === 'folder' && list[i].id === folderId) {
+        folder = list[i];
+        break;
+      }
+    }
+    if (!folder) {
+      warnings.push('Folder "' + folderId + '" not found.');
+      return { renames: renames, warnings: warnings };
+    }
+    if (typeof suffix !== 'string' || !/^[A-Za-z0-9]+$/.test(suffix)) {
+      warnings.push('Suffix must be letters/digits only (it is appended ' +
+        'inside subscripts).');
+      return { renames: renames, warnings: warnings };
+    }
+
+    // Variables defined by the folder's member expressions.
+    var defined = [];
+    list.forEach(function (item) {
+      if (!item || item.folderId !== folderId) return;
+      if (typeof item.latex === 'string') {
+        var def = analyze.definitionOf(item.latex);
+        if (def && defined.indexOf(def.name) === -1) defined.push(def.name);
+      }
+      if (Array.isArray(item.columns)) {
+        item.columns.forEach(function (col) {
+          if (!col || typeof col.latex !== 'string') return;
+          var pid = engine.parseIdentifier(col.latex);
+          if (pid.ok && col.latex.trim() === col.latex &&
+              defined.indexOf(pid.name) === -1 &&
+              analyze.BUILTINS.indexOf(pid.name) === -1) {
+            // header must be exactly one identifier to be a definition
+            var occ = engine.tokenize(col.latex);
+            if (occ.length === 1 && occ[0].start === 0 &&
+                occ[0].end === col.latex.length) defined.push(pid.name);
+          }
+        });
+      }
+    });
+    if (defined.length === 0) {
+      warnings.push('No variable definitions found in folder "' +
+        (folder.title || folderId) + '".');
+      return { renames: renames, warnings: warnings };
+    }
+
+    defined.forEach(function (name) {
+      var nn = suffixName(name, suffix);
+      if (nn === null) {
+        warnings.push('Could not build a suffixed name for "' + name + '".');
+        return;
+      }
+      renames.push({ oldName: name, newName: nn });
+    });
+
+    // Ordering: if my newName equals another rename's oldName, that one
+    // must run first (vacate the target). Pure suffixing chains but never
+    // cycles; abort with a warning if that assumption ever breaks.
+    var byOld = {};
+    renames.forEach(function (r) { byOld[r.oldName] = r; });
+    // newName is in canonical form (a_{S}); byOld keys are normalized
+    // (a_S) — normalize before dependency lookups.
+    function target(r) {
+      var id = engine.parseIdentifier(r.newName);
+      return id.ok ? byOld[id.name] : undefined;
+    }
+    var ordered = [];
+    var stateMark = {}; // name -> 'visiting' | 'done'
+    var cyclic = false;
+    function visit(r) {
+      if (stateMark[r.oldName] === 'done') return;
+      if (stateMark[r.oldName] === 'visiting') { cyclic = true; return; }
+      stateMark[r.oldName] = 'visiting';
+      var dep = target(r);
+      if (dep) visit(dep);
+      stateMark[r.oldName] = 'done';
+      ordered.push(r);
+    }
+    renames.forEach(visit);
+    if (cyclic) {
+      warnings.push('Rename ordering conflict detected; aborting plan.');
+      return { renames: [], warnings: warnings };
+    }
+
+    // Collision pre-check: target names already in use that are not
+    // themselves being renamed away (warn-but-allow, per Phase 1 policy).
+    ordered.forEach(function (r) {
+      if (target(r)) return; // vacated by an earlier step
+      var occ = analyze.findOccurrences(state, r.newName);
+      if (occ.length > 0) {
+        warnings.push('"' + r.newName + '" is already in use (' +
+          occ.map(function (o) { return o.expressionId; }).join(', ') +
+          ') — applying will merge it with the renamed "' + r.oldName + '".');
+      }
+    });
+
+    return { renames: ordered, warnings: warnings };
+  }
+
+  // Runs each rename through the unmodified engine against the evolving
+  // state. Input state is never mutated; one-level undo of the whole
+  // macro = undoRename(previousState).
+  function applyFolderNamespace(state, renames) {
+    var previousState = deepClone(state);
+    var cur = state;
+    var warnings = [];
+    var applied = [];
+    (renames || []).forEach(function (r) {
+      var res = engine.renamePreview(cur, r.oldName, r.newName);
+      res.warnings.forEach(function (w) {
+        warnings.push(r.oldName + ' → ' + r.newName + ': ' + w);
+      });
+      if (res.changes.length === 0) return;
+      cur = engine.applyRename(cur, res.changes).newState;
+      applied.push({ oldName: r.oldName, newName: r.newName,
+        changeCount: res.changes.length });
+    });
+    var newState = cur === state ? deepClone(state) : cur;
+    return { newState: newState, previousState: previousState,
+      warnings: warnings, applied: applied };
+  }
+
+  // ---------------- Item 6: extract to slider/constant ----------------
+
+  // Number tokens: maximal digit/decimal runs outside identifier tokens
+  // (subscript and command interiors are unreachable via the engine
+  // tokenizer's spans). Exact-string match only.
+  function numberSpans(latex) {
+    var idSpans = engine.tokenize(latex).map(function (t) {
+      return [t.start, t.end];
+    });
+    function inIdentifier(a, b) {
+      return idSpans.some(function (s) { return a < s[1] && b > s[0]; });
+    }
+    var out = [];
+    var re = /\d+(\.\d+)?/g;
+    var m;
+    while ((m = re.exec(latex)) !== null) {
+      var a = m.index, b = m.index + m[0].length;
+      if (inIdentifier(a, b)) continue;
+      if (a > 0 && latex[a - 1] === '.') continue; // fragment of a malformed decimal
+      out.push({ start: a, end: b, text: m[0] });
+    }
+    return out;
+  }
+
+  // Direct exponent forms only: ^2 and ^{2}. (A literal inside a larger
+  // exponent expression like ^{2+a} is treated as a normal occurrence.)
+  function isExponent(latex, span) {
+    var i = span.start;
+    if (i > 0 && latex[i - 1] === '^') return true;
+    if (i > 1 && latex[i - 1] === '{' && latex[i - 2] === '^' &&
+        latex[span.end] === '}') return true;
+    return false;
+  }
+
+  function planExtract(state, literal, newName, opts) {
+    var includeExponents = !!(opts && opts.includeExponents);
+    var warnings = [];
+    var changes = [];
+    if (typeof literal !== 'string' || !/^\d+(\.\d+)?$/.test(literal.trim())) {
+      warnings.push('Literal must be a plain number like 2 or 9.81.');
+      return { definition: null, changes: changes, warnings: warnings };
+    }
+    literal = literal.trim();
+    var id = engine.parseIdentifier(newName);
+    if (!id.ok) {
+      warnings.push('New name: ' + id.error);
+      return { definition: null, changes: changes, warnings: warnings };
+    }
+    var occ = analyze.findOccurrences(state, id.name);
+    if (occ.length > 0) {
+      warnings.push('"' + id.name + '" is already in use (' +
+        occ.map(function (o) { return o.expressionId; }).join(', ') + ').');
+    }
+
+    // Write scope = applyRename's write scope: latex + column headers.
+    var list = (state && state.expressions && state.expressions.list) || [];
+    list.forEach(function (item) {
+      if (!item) return;
+      var fields = [];
+      if (typeof item.latex === 'string') fields.push({ text: item.latex, columnIndex: null });
+      if (Array.isArray(item.columns)) {
+        item.columns.forEach(function (col, ci) {
+          if (col && typeof col.latex === 'string') fields.push({ text: col.latex, columnIndex: ci });
+        });
+      }
+      fields.forEach(function (f) {
+        var spans = numberSpans(f.text).filter(function (s) {
+          if (s.text !== literal) return false;
+          if (!includeExponents && isExponent(f.text, s)) return false;
+          return true;
+        });
+        if (spans.length === 0) return;
+        var out = '';
+        var last = 0;
+        spans.forEach(function (s) {
+          out += f.text.slice(last, s.start) + id.canonical;
+          last = s.end;
+        });
+        var change = { expressionId: item.id, before: f.text,
+          after: out + f.text.slice(last) };
+        if (f.columnIndex !== null) change.columnIndex = f.columnIndex;
+        changes.push(change);
+      });
+    });
+
+    if (changes.length === 0) {
+      warnings.push('Literal "' + literal + '" was not found as a ' +
+        'standalone number in any expression.');
+    }
+    return {
+      definition: { latex: id.canonical + '=' + literal },
+      changes: changes,
+      warnings: warnings
+    };
+  }
+
+  function applyExtract(state, plan) {
+    if (!plan || !plan.definition || !Array.isArray(plan.changes) ||
+        plan.changes.length === 0) {
+      throw new Error('applyExtract: plan has no changes — run planExtract ' +
+        'and preview first.');
+    }
+    var applied = engine.applyRename(state, plan.changes); // drift-checked
+    var newState = applied.newState;
+    var list = newState.expressions.list;
+    // Deterministic fresh id.
+    var n = 1;
+    while (list.some(function (it) { return it && it.id === 'dvt-extract-' + n; })) n++;
+    var firstIdx = list.length;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === plan.changes[0].expressionId) { firstIdx = i; break; }
+    }
+    list.splice(firstIdx, 0, {
+      type: 'expression',
+      id: 'dvt-extract-' + n,
+      latex: plan.definition.latex
+    });
+    return { newState: newState, previousState: applied.previousState };
+  }
+
+  return {
+    planFolderNamespace: planFolderNamespace,
+    applyFolderNamespace: applyFolderNamespace,
+    planExtract: planExtract,
+    applyExtract: applyExtract
+  };
+});
