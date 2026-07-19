@@ -383,3 +383,27 @@ the revised disable/comment decision surfaced new mechanics
 no native disabled state; custom state fields are stripped), so the
 affected note section was re-submitted for review per the gate before
 any item 3 code.
+
+## 2026-07-19 — Phase 4 item 3 shipped; batch closed at 0.4.1
+
+Revised mechanics approved after probe re-submission and implemented:
+planRegressionDecouple / applyRegressionDecouple in macros.js.
+Assignments carry full stored precision with latex-form keys straight
+from regressionParameters; the regression is disabled by in-place
+conversion to a text item (same id, '[disabled regression] ' prefix +
+original latex); drift check on the regression latex. Undo (one-level)
+restores the original item exactly — live check confirmed Desmos
+re-solves the restored regression. UI (PANEL-SYNC, one commit): a
+Regressions section in the Analyze view; solved regressions get a
+preview-gated Decouple with the styling-loss recovery caveat stated.
+
+Probe findings locked into the record: hidden:true does NOT stop a
+regression defining parameters; Desmos does not error on external
+definitions of regression parameters — it silently treats them as
+fixed inputs (the original duplicate approach's real failure mode);
+custom item fields are stripped on setState round-trips.
+
+Verification: unit 70/70; decouple live suite 12/12 through both
+panels on a really-solved regression; full sweep 48/48 + 36/36 +
+25/25 + 12/12 + 19/19. Consumers 0.4.1; engine still frozen at 0.1.0.
+Phase 4 batch complete (items 1-8).
