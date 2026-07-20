@@ -119,11 +119,22 @@ function check(name, ok, detail) {
   await page.evaluate(() => window.Calc.removeExpressions(
     [{ id: 'g1' }, { id: 'g2' }, { id: 'g3' }, { id: 'g4' }]));
 
-  // --- 5. @require URL serves the same engine as the local file ---
-  const remote = await page.evaluate(async () =>
-    (await fetch('https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/main/core/rename-engine.js')).text());
-  const local = fs.readFileSync(path.join(REPO, 'core', 'rename-engine.js'), 'utf8');
-  check('userscript: @require URL live and identical to local core', remote === local);
+  // --- 5. Every @require URL (parsed from the userscript itself, so a
+  // tag bump can't desync this check) serves bytes identical to the
+  // matching local core file ---
+  const usSrc = fs.readFileSync(path.join(REPO, 'userscript', 'desmos-var-tools.user.js'), 'utf8');
+  const requireUrls = [...usSrc.matchAll(/^\/\/ @require\s+(\S+)$/gm)].map(m => m[1]);
+  check('userscript: three @require URLs declared', requireUrls.length === 3,
+    requireUrls.join(' '));
+  let local = null; // rename-engine source, reused for injection below
+  for (const url of requireUrls) {
+    const fname = url.split('/').pop();
+    const remote = await page.evaluate(async (u) => (await fetch(u)).text(), url);
+    const localFile = fs.readFileSync(path.join(REPO, 'core', fname), 'utf8');
+    if (fname === 'rename-engine.js') local = localFile;
+    check('userscript: @require ' + fname + ' live and identical to local core',
+      remote === localFile, url);
+  }
 
   // --- 6. Userscript panel: inject engine + script body, drive the UI ---
   const us = fs.readFileSync(path.join(REPO, 'userscript', 'desmos-var-tools.user.js'), 'utf8')

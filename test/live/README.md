@@ -16,7 +16,7 @@ offline unit gate.
 
 | File | What it covers | Checks |
 |------|----------------|--------|
-| `live-verify.js` | Bookmarklet + userscript panel on `/calculator` (Latin/Greek/collision/no-op/undo, `@require` byte-identity) | 25 |
+| `live-verify.js` | Bookmarklet + userscript panel on `/calculator` (Latin/Greek/collision/no-op/undo, byte-identity of every `@require` URL parsed from the userscript) | 28 |
 | `ext-verify.js` | Loaded extension on `/calculator` (preview gate, rename/undo, no-op) | 12 |
 | `verify-3d.js` | All three consumers on `/3d` (surface/table/point tuple, Greek) | 19 |
 | `phase3-verify.js` | Both panels: five-view tabs, drift refusal, find/jump, analyze, folder, extract | 36 |

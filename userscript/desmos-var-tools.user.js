@@ -6,16 +6,17 @@
 // @author       James Hernandez
 // @match        https://www.desmos.com/calculator*
 // @match        https://www.desmos.com/3d*
-// @require      https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/main/core/rename-engine.js
-// @require      https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/main/core/analyze.js
-// @require      https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/main/core/macros.js
+// @require      https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/v0.4.2/core/rename-engine.js
+// @require      https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/v0.4.2/core/analyze.js
+// @require      https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/v0.4.2/core/macros.js
 // @grant        none
 // @license      MIT
 // ==/UserScript==
 
-// The engine, analysis, and macros modules are pulled in via @require from
-// this repo's main branch (no duplicated logic, no build step — see
-// docs/dev-notes.md). With @grant none the script runs in the page
+// The engine, analysis, and macros modules are pulled in via @require,
+// PINNED to this release's tag (no duplicated logic, no build step — see
+// docs/dev-notes.md). Releasing a new version means bumping the @require
+// tag alongside @version. With @grant none the script runs in the page
 // context, so the modules' UMD wrappers attach window.DesmosVarTools,
 // window.DesmosVarToolsAnalyze, window.DesmosVarToolsMacros, and
 // window.Calc is reachable.
