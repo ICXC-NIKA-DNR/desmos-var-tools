@@ -502,3 +502,72 @@ full live sweep re-run green — 25/25, 12/12, 19/19, 36/36, 48/48,
 12/12, 12/12 — plus 5/5 ad-hoc live checks driving the three new
 panel behaviors (Find error surfacing, canonical copy round-trip,
 Analyze Undo enable/revert on a real decouple).
+
+## 2026-07-19 — Personal-data scrub (Step 2 of the release task)
+
+Scanned the working tree, the full contents of all commits, commit
+messages, and author metadata for credentials, IPs/hostnames, local
+paths, emails, machine identifiers, personal graph state, committed
+screenshots, and references to unrelated local projects.
+
+**Found and fixed (tree only):** the seven live harnesses hardcoded
+`/home/<user>/.cache/ms-playwright/...` as the DVT_CHROMIUM fallback,
+leaking the OS username; now derived from `os.homedir()`.
+
+**Reviewed and declined (maintainer decision): history rewrite.** The
+leaked username matches the public GitHub org that owns the repo and
+authors every commit, so history discloses nothing the repo front page
+doesn't. Cost of rewriting all hashes pre-release judged not worth it.
+
+**Everything else came back clean:** no secrets/tokens/IPs anywhere in
+tree or history; no binaries, screenshots, or browser-profile files
+ever committed (local harness profiles and screenshots are gitignored
+and were verified never-tracked); commit messages clean. Author
+identity (name in LICENSE/@author, proton.me address in commit
+metadata) confirmed by the maintainer as intentionally public.
+
+## 2026-07-19 — Extension icons (Step 3): source art + 3 sizes, 16px simplified
+
+Backlog item (a) partially resolved: icons yes, toolbar action still
+not defined (the grey toolbar button stays; adding an action remains
+an open option). Maintainer supplied the source artwork
+(ChatGPT-generated, 1254px, Desmos-green with cursive x / pencil /
+a→b / slider motifs) and waived fresh concepts.
+
+Decisions of record:
+- 128/48: straight downscales (art square cropped from the white
+  margin first). Both stay legible.
+- 16: a naive shrink was demonstrably illegible (all motifs collapse),
+  so icon16 is the source's OWN cursive-x glyph, mask-extracted and
+  composited onto the source's flat green — keeps the small size
+  consistent with the large ones instead of introducing a second mark.
+  An a→b variant was built and rejected on evidence (three glyphs are
+  unreadable in 16px).
+- Provenance: the committed source keeps its C2PA "OpenAI Media
+  Service API" metadata deliberately; shipped sizes are re-encoded
+  (metadata stripped); README discloses the AI origin in one line.
+- dist ships only the three sized PNGs, never the source art;
+  permissions profile unchanged ([]), no new manifest keys beyond
+  the standard `icons`.
+
+## 2026-07-19 — v0.4.2 release: CHANGELOG, @require pinned to the tag (Steps 4-5)
+
+Backlog item (c) resolved. CHANGELOG.md written covering Phases 1-4 in
+plain language plus the 0.4.2 audit rollup; the release tag is v0.4.2
+(consumer version — core's internal 0.1.0 stays an implementation
+detail, per the Phase 2 versioning decision).
+
+**@require pinning (closes the Phase 1 "switch the URL to a release
+tag once tags exist" trade-off):** the userscript's three @require
+URLs and the README install URL now point at the v0.4.2 tag instead of
+main. The pinning commit must land BEFORE the tag is created so the
+tagged commit contains its own pinned URLs; the URLs only resolve once
+the tag is pushed. Maintenance consequence, stated in the README and
+the userscript header: every future release must bump the pinned tag
+in @require and the install URL alongside @version — they no longer
+auto-update from main.
+
+live-verify's byte-identity check upgraded to match: it now parses ALL
+@require URLs out of the userscript itself (so a future tag bump
+cannot desync the check) and verifies each serves bytes identical to
+the corresponding core/ file — 25 checks become 28.

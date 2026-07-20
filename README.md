@@ -95,9 +95,14 @@ action fields, and renaming inside compound subscripts like `a_{b+1}`
 
 1. Install Tampermonkey or Violentmonkey.
 2. Open the raw file:
-   `https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/main/userscript/desmos-var-tools.user.js`
+   `https://raw.githubusercontent.com/ICXC-NIKA-DNR/desmos-var-tools/v0.4.2/userscript/desmos-var-tools.user.js`
    — the manager will offer to install it (the engine is pulled in via
-   `@require` from this repo; no duplicate tokenizer).
+   `@require` from this repo; no duplicate tokenizer). The `@require`
+   URLs are pinned to the release tag, so the installed script's
+   behavior can't change when `main` moves. Maintenance consequence:
+   each release must bump the pinned tag in the `@require` URLs (and
+   this install URL) — unlike a `main` reference, they don't
+   auto-update.
 3. On any `desmos.com/calculator` or `desmos.com/3d` page an
    **`a→b rename`** pill appears at the bottom right. The panel has six
    views: **Rename** (preview-gated, as always), **Find** (usages with
@@ -147,6 +152,13 @@ the [live harnesses](test/live/), which need a browser and network.)
       (warning shown, state untouched).
 - [x] No path applies changes without a prior preview/confirm step.
 - [x] Repo is fully standalone (no files shared with any other project).
+
+## Icon
+
+The extension icon ([`extension/icons/`](extension/icons/)) is
+AI-generated: the maintainer produced the source artwork with ChatGPT;
+the shipped sizes (128/48/16) are re-encoded from it, with the 16px
+version simplified to the central *x* glyph for legibility.
 
 ## License
 
