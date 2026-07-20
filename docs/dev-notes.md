@@ -571,3 +571,38 @@ live-verify's byte-identity check upgraded to match: it now parses ALL
 @require URLs out of the userscript itself (so a future tag bump
 cannot desync the check) and verifies each serves bytes identical to
 the corresponding core/ file — 25 checks become 28.
+
+## 2026-07-19 — v0.4.2 released; all three delivery paths verified from the released artifacts (Step 6)
+
+Tag v0.4.2 pushed (commit 9de8ab6); GitHub release created with the
+Web Store zip attached (desmos-var-tools-0.4.2-chrome.zip, sha256
+34f99d87…, built by extension/build.js from a fresh `--branch v0.4.2`
+clone — not from the working tree).
+
+Verification, each path independent, live on real Desmos:
+- (b) GITHUB CLONE: fresh clone at the tag; `git status` clean after a
+  rebuild (committed dist byte-identical to what build.js produces);
+  full harness suite run FROM the clone: 28/28, 12/12, 19/19 (/3d),
+  36/36, 48/48, 12/12, 12/12 — 167/167.
+- (a) WEB STORE ZIP: asset downloaded back from the GitHub release
+  (not the local copy), unzipped clean, byte-identical to the tagged
+  committed dist (diff -r), then loaded unpacked and driven through
+  the full panel flow: ext 12/12, phase3 36/36, phase4 48/48,
+  decouple 12/12.
+- (c) USERSCRIPT: fetched from the tagged raw URL over the network,
+  its three pinned @require URLs parsed from the metadata and fetched
+  remotely, injected in @require order (what a manager does for
+  @grant none) — full six-tab flow on /calculator plus a /3d surface
+  rename: 15/15. Caveat disclosed: loader semantics simulated in the
+  page MAIN world; not an actual Tampermonkey install (unit of risk
+  there is the manager itself, not this script).
+- Unit gate re-run green in the clone (71/71).
+
+## 2026-07-19 — Web Store submission assets prepared (Step 7; submission is the maintainer's)
+
+docs/webstore/: listing.md (short + long description, single-purpose
+statement, permission justification — trivially "none requested" —
+and a no-data-collected statement) and screenshot-1280x800.png (panel
+open on a real projectile-motion graph mid-preview; taken in a fresh
+signed-out headless profile and reviewed for personal content — none).
+The extension was NOT submitted; dashboard steps are the maintainer's.
