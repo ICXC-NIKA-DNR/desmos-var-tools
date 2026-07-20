@@ -51,6 +51,14 @@ CORE_FILES.forEach((f) => {
 });
 fs.copyFileSync(path.join(__dirname, 'panel.js'), path.join(DIST, 'panel.js'));
 
+// Icons: only the sized PNGs the manifest references ship in dist/ (the
+// large source artwork stays in extension/icons/ but out of the package).
+const ICON_FILES = ['icon16.png', 'icon48.png', 'icon128.png'];
+fs.mkdirSync(path.join(DIST, 'icons'), { recursive: true });
+ICON_FILES.forEach((f) => {
+  fs.copyFileSync(path.join(__dirname, 'icons', f), path.join(DIST, 'icons', f));
+});
+
 const manifest = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 if (!/^\d+\.\d+\.\d+$/.test(manifest.version)) {

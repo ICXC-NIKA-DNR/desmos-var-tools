@@ -3,6 +3,11 @@
   "name": "desmos-var-tools",
   "version": "0.4.2",
   "description": "Rename variables in the Desmos graphing calculator, with dry-run preview and one-level undo.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "content_scripts": [
     {
       "matches": [
