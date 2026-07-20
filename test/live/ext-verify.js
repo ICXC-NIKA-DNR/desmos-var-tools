@@ -17,7 +17,7 @@ function check(name, ok, detail) {
 (async () => {
   const context = await chromium.launchPersistentContext(
     path.join(__dirname, 'ext-profile'), {
-      executablePath: (process.env.DVT_CHROMIUM || '/home/icxc-nika/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome'),
+      executablePath: (process.env.DVT_CHROMIUM || require('os').homedir() + '/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome'),
       headless: true,
       viewport: { width: 1280, height: 800 },
       args: [

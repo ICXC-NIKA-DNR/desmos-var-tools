@@ -15,7 +15,7 @@ function check(name, ok, detail) {
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: (process.env.DVT_CHROMIUM || '/home/icxc-nika/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome'),
+    executablePath: (process.env.DVT_CHROMIUM || require('os').homedir() + '/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome'),
     headless: true,
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

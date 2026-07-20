@@ -6,7 +6,7 @@ const path = require('path');
 const { chromium } = require('playwright-core');
 
 const REPO = path.resolve(__dirname, '..', '..');
-const CHROME = (process.env.DVT_CHROMIUM || '/home/icxc-nika/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome');
+const CHROME = (process.env.DVT_CHROMIUM || require('os').homedir() + '/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome');
 const DIST = path.join(REPO, 'extension', 'dist');
 const results = [];
 function check(label, name, ok, detail) {
